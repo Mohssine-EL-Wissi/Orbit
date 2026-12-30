@@ -1,0 +1,86 @@
+#!/usr/bin/python3 -I
+"""Writes the small checklist Orbit shows on its AI page.
+
+  orbit-checklist set "Title" "First step" "Second step" ...   a new list
+  orbit-checklist set --ai Codex "Title" "First step" ...       the same, and whose work it is
+  orbit-checklist step 2      step 2 is being worked on now
+  orbit-checklist done 2      step 2 is finished
+  orbit-checklist wait 2      step 2 is waiting again
+  orbit-checklist add "Text"  one more step at the end
+  orbit-checklist show | clear
+
+Several numbers at once are fine. Orbit only displays it, under the AI it belongs to: Claude or Codex.
+Claude Code is recognized by itself.
+"""
+import json, os, sys, tempfile, time, uuid
+
+path = os.environ.get("ORBIT_CHECKLIST") or os.path.expanduser("~/Library/Application Support/Orbit/checklist/list.json")
+folder = os.path.dirname(path)
+
+
+def stop(why):
+    sys.exit("orbit-checklist: " + why)
+
+
+def line(s, most):
+    s = " ".join(s.split())
+    if not s or len(s) > most or not s.isprintable():
+        stop("texts need 1 to %d plain characters" % most)
+    return s
+
+
+def save(o):
+    o["updated"] = time.time()
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    fd, new = tempfile.mkstemp(dir=folder, prefix=".new-")  # only this user can read it
+    with os.fdopen(fd, "w") as f:
+        json.dump(o, f, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(new, path)
+
+
+def load():
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        stop("there is no list yet, start with: set")
+
+
+args = sys.argv[1:]
+what = args[0] if args else ""
+owner = "Claude" if os.environ.get("CLAUDECODE") else ""
+if what == "set" and args[1:2] == ["--ai"]:
+    owner = "".join(args[2:3])
+    del args[1:3]
+if what == "set" and 3 <= len(args) <= 42:
+    if owner not in ("Claude", "Codex"):
+        stop("say whose work it is: set --ai Claude ... or set --ai Codex ...")
+    save({"id": str(uuid.uuid4()), "title": line(args[1], 80), "source": "From the project chat", "owner": owner,
+          "steps": [{"text": line(s, 120), "state": "waiting"} for s in args[2:]]})
+elif what in ("step", "done", "wait") and len(args) > 1:
+    o = load()
+    for n in args[1:]:
+        if not n.isdigit() or not 1 <= int(n) <= len(o["steps"]):
+            stop("there is no step " + n)
+        o["steps"][int(n) - 1]["state"] = {"step": "current", "done": "done", "wait": "waiting"}[what]
+    save(o)
+elif what == "add" and len(args) == 2:
+    o = load()
+    if len(o["steps"]) >= 40:
+        stop("40 steps are the most")
+    o["steps"].append({"text": line(args[1], 120), "state": "waiting"})
+    save(o)
+elif what == "show":
+    o = load()
+    print(o["title"])
+    for n, s in enumerate(o["steps"], 1):
+        print({"waiting": "○", "current": "✱", "done": "✓"}[s["state"]], n, s["text"])
+elif what == "clear":
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+else:
+    stop(__doc__.strip())

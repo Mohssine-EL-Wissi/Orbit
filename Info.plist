@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.mohssine.Orbit</string>
+<key>CFBundleExecutable</key><string>Orbit</string>
+<key>CFBundleName</key><string>Orbit</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>Orbit</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>LSUIElement</key><true/>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Show events and schedule tasks on your chosen calendar, including Google calendars synced to this Mac.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Show and complete reminders in Orbit.</string>
+<key>NSCameraUsageDescription</key><string>Preview your camera as a mirror.</string>
+<key>NSAppleEventsUsageDescription</key><string>Display and control playback from the player you choose.</string>
+</dict></plist>

@@ -1,0 +1,43 @@
+# Build products
+Build.noindex/
+*.app
+*.o
+*.dSYM/
+.build/
+DerivedData/
+
+# Archives, logs and caches
+*.zip
+*.dmg
+*.tar.gz
+*.log
+.cache/
+__pycache__/
+
+# Working files that stay on the Mac
+.agents/
+*.zsh
+*.diff
+*.patch
+previews/
+Island-preview.png
+Orbit-backups/
+update-github.command
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.cer
+*.crt
+*.certSigningRequest
+*.mobileprovision
+*.keychain
+*.keychain-db
+
+# macOS
+.DS_Store
