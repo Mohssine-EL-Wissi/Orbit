@@ -18,7 +18,7 @@ suite() {
 export ORBIT_HOOK="$PWD/Build.noindex/Orbit.app/Contents/Helpers/orbit-hook"
 export ORBIT_CHECKLIST_TOOL="$PWD/orbit-checklist"
 jobs=()
-for name in Layout Spotify Look Claude Home Pip Nyx Messages Camp Google Flip AI Hands Cinema; do
+for name in Layout Spotify Look Claude Home Pip Nyx Messages Camp Google Flip AI Hands Cinema Tray; do
   suite $name local.Orbit${${name/Layout/Smoke}}Test &
   jobs+=$!
 done

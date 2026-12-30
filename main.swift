@@ -448,6 +448,7 @@ class Host: NSObject, NSApplicationDelegate {
     m.tick()
     m.checkDue()
     m.keepCalendars()
+    if m.expanded, !m.tray.isEmpty { m.checkTray() }
     layout()
     clock.tick()
     if status != nil, status.isVisible != m.flag("Menu bar") { status.isVisible = m.flag("Menu bar") }

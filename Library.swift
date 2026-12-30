@@ -35,7 +35,10 @@ struct LibraryView: View {
       case "Tray":
         HStack {
           Button("Add files") { pick(false) }
-          Button("AirDrop all") { air(m.tray) }.disabled(m.tray.isEmpty)
+          Button("AirDrop all") { air(m.outgoing(m.tray)) }.disabled(m.ready.isEmpty)
+          if m.ready.count > 1 {
+            Button("Drag all") {}.overlay { FileDrag(urls: { m.outgoing(m.tray) }) }.help("Drag every file at once")
+          }
           Spacer()
           Button("Clear tray") { m.tray = [] }.disabled(m.tray.isEmpty)
         }
@@ -45,7 +48,7 @@ struct LibraryView: View {
             text: "Drop files here, then drag them out or AirDrop them."
           ).tile()
         } else {
-          fileList(m.tray)
+          fileList(m.tray).onAppear { m.checkTray() }
         }
       case "Files":
         HStack {
@@ -133,8 +136,8 @@ struct LibraryView: View {
           if !saved.contains(where: { $0.body == u.path }) {
             m.save(Item(kind: "Files", title: u.lastPathComponent, body: u.path))
           }
-        } else if !m.tray.contains(u) {
-          m.tray.append(u)
+        } else {
+          m.addToTray([u])
         }
       }
     }
@@ -174,23 +177,32 @@ struct LibraryView: View {
     ScrollView {
       LazyVStack(spacing: UI.gap) {
         ForEach(urls, id: \.self) { u in
-          HStack {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().frame(
-              width: 26, height: 26)
-            Button(u.lastPathComponent) {
-              if u.hasDirectoryPath && m.tab == "Files" && u.pathExtension != "app" {
-                folder = u
-              } else {
-                NSWorkspace.shared.open(u)
-              }
-            }.buttonStyle(Press(.label)).lineLimit(1)
-            Spacer()
-            icon("magnifyingglass", "Reveal") {
-              NSWorkspace.shared.activateFileViewerSelecting([u])
+          let gone = m.tab == "Tray" ? m.lost[u] : nil
+          let open = {
+            if u.hasDirectoryPath && m.tab == "Files" && u.pathExtension != "app" {
+              folder = u
+            } else if !m.outgoing([u]).isEmpty {
+              NSWorkspace.shared.open(u)
             }
-            icon("airplayaudio", "AirDrop") { air([u]) }
+          }
+          HStack {
+            HStack {
+              Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().frame(
+                width: 26, height: 26).opacity(gone == nil ? 1 : 0.4)
+              VStack(alignment: .leading, spacing: 2) {
+                Button(u.lastPathComponent, action: open).buttonStyle(Press(.label)).lineLimit(1).opacity(gone == nil ? 1 : 0.5)
+                if let gone { Text(gone).font(UI.note).foregroundStyle(UI.warning) }
+              }
+              Spacer(minLength: 0)
+            }.contentShape(Rectangle()).overlay { FileDrag(urls: { m.outgoing([u]) }, click: open) }
+            if gone == nil {
+              icon("magnifyingglass", "Reveal") {
+                NSWorkspace.shared.activateFileViewerSelecting([u])
+              }
+              icon("airplayaudio", "AirDrop") { air([u]) }
+            }
             if m.tab == "Tray" { icon("xmark", "Remove") { m.tray.removeAll { $0 == u } } }
-          }.tile().onDrag { NSItemProvider(object: u as NSURL) }
+          }.tile()
         }
       }
     }

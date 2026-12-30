@@ -116,7 +116,7 @@ struct Root: View {
               (v as? URL) ?? (v as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
             if let u = file, u.isFileURL {
               urls.append(u)
-              if !m.tray.contains(u) { m.tray.append(u) }
+              m.addToTray([u])
             }
           }
         }

@@ -79,6 +79,9 @@ class Model: ObservableObject {
   @Published var now = Date()
   @Published var clipboard = [String]()
   @Published var tray = [URL]()
+  // Why a file in the tray can't be used, and the files themselves. See Tray.swift.
+  @Published var lost = [URL: String]()
+  var marks = [URL: NSURL]()
   @Published var day = Date()
   // What the calendar screen shows: one day, or the whole month around it.
   @Published var calendarMode = "Week" { didSet { defaults.set(calendarMode, forKey: "Calendar view") } }
