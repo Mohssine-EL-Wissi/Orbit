@@ -159,6 +159,7 @@ let only = s.events(from: paris, to: paris.addingTimeInterval(86400), in: everyo
 var edit = EventDraft(only); edit.allDay = true; edit.end = edit.start.addingTimeInterval(86400)
 let body = GoogleCalendar.body(edit), starts = body["start"] as! [String: Any], ends = body["end"] as! [String: Any]
 precondition(starts["date"] as? String == "2026-12-29" && ends["date"] as? String == "2026-12-31" && starts["dateTime"] is NSNull)
+var untitled = edit; untitled.title = "(No title)"; precondition(GoogleCalendar.body(untitled)["summary"] as? String == "")
 cloud.calls = []; precondition(wait { await s.save(edit) } == nil)
 precondition(cloud.calls[0].method == "PATCH" && cloud.calls[0].headers["If-Match"] == "\"z1\"" && cloud.calls[0].path.hasSuffix("/events/z")); spin { !s.busy }
 fail = (412, [:], [:]); precondition(wait { await s.save(edit) }!.contains("changed somewhere else")); fail = nil; spin { !s.busy }

@@ -333,8 +333,10 @@ struct GoogleEvent: Equatable {
       let c = Calendar.current
       end["date"] = GoogleAPI.dayName(c.date(byAdding: .day, value: 1, to: c.startOfDay(for: d.end))!)
     }
+    // "(No title)" is what Orbit shows for an untitled event. It must not become the event's name.
+    let title = d.title.trimmingCharacters(in: .whitespacesAndNewlines)
     return [
-      "summary": d.title.trimmingCharacters(in: .whitespacesAndNewlines), "location": d.place, "description": d.notes,
+      "summary": title == "(No title)" ? "" : title, "location": d.place, "description": d.notes,
       "start": GoogleAPI.when(d.start, whole: d.allDay, zone: zone), "end": end,
     ]
   }
