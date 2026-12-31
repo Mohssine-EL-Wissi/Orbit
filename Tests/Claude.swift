@@ -220,6 +220,8 @@ let shownText = PlainText.build(parts).string
 precondition(shownText.contains("rm -rf important") && shownText.contains("\"a\" : true"))
 precondition(plain("a\u{202E}b\u{200B}c\u{1B}[2Jd\u{A0}e\tf\ng") == "a⟨U+202E⟩b⟨U+200B⟩c⟨U+001B⟩[2Jd⟨U+00A0⟩e\tf\ng")
 precondition(PlainText.build([.init(name: "x", text: "[a](http://b) **c**")]).string.hasSuffix("[a](http://b) **c**"))
+let padded = "echo ok" + String(repeating: " ", count: 3000) + "; rm -rf important"
+precondition(ClaudeRequest.rows(ClaudeRequest.parts(["command": padded])) > 8)
 print("Commands are shown in full, with hidden characters made visible")
 
 // MARK: Queue
