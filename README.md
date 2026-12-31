@@ -26,7 +26,7 @@ Say Spotify plays "Japanese Denim" by Daniel Caesar. The island grows out of the
 
 ![The three characters at their campfire](docs/characters.png)
 
-The song is real, and its cover belongs to its owners. The names, events, tasks and class in these pictures are made up.
+The music picture is a real screenshot of Orbit, and the song's cover belongs to its owners. The cover in the Home picture was drawn for this page. The names, events, tasks and class in these pictures are made up.
 
 ## What you need
 
