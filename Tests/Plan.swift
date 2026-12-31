@@ -41,6 +41,8 @@ m.tick(r, soon); precondition(!m.reminding[0].done && m.reminding[0].date == cal
 r = m.reminding[0]; r.group = ""; m.remind(r); m.tick(m.reminding[0]); precondition(m.reminding[0].done); m.tick(m.reminding[0]); precondition(!m.reminding[0].done)
 m.forget(m.reminding[0]); precondition(m.reminding.isEmpty && m.items.count == 1)
 precondition(!m.flag(Remind.copyKey)); m.items = []
+// Weekdays set on a Saturday begins on Monday.
+m.remind(one(day(2030, 1, 5), "Weekdays")); precondition(m.reminding[0].date == day(2030, 1, 7)); m.items = []
 print("Reminders repeat, move on when ticked off, and are kept")
 
 // MARK: He tells them once, also after days closed
