@@ -18,7 +18,7 @@ Orbit turns the notch of a MacBook into a small island for music, tasks, your ca
 | --- | --- |
 | ![Japanese Denim by Daniel Caesar in the music island](docs/music.png) | ![Claude Code asks before it runs a command](docs/request.png) |
 
-Say Spotify plays "Japanese Denim" by Daniel Caesar. The island grows out of the notch with the cover and four moving bars. Hover over it to pause, skip or seek, and press + to put the song in one of your playlists.
+Say Spotify plays "Japanese Denim" by Daniel Caesar. The island grows out of the notch with the cover and four moving bars. Hover over it to pause, skip or seek, and press + to put the song in one of your playlists. A green checkmark means you already have it.
 
 ![The calendar's day view](docs/calendar.png)
 
@@ -26,7 +26,7 @@ Say Spotify plays "Japanese Denim" by Daniel Caesar. The island grows out of the
 
 ![The three characters at their campfire](docs/characters.png)
 
-The song is real, its cover here was drawn for this page. The names, events, tasks and class in these pictures are made up.
+The song is real, and its cover belongs to its owners. The names, events, tasks and class in these pictures are made up.
 
 ## What you need
 
