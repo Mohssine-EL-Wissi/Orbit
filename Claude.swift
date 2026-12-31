@@ -75,7 +75,12 @@ struct ClaudeRequest: Identifiable {
   // To notice when it was answered in Claude instead.
   var source: ClaudeEvent?
   var ai: AITool { source?.ai ?? .claude }
-  var lines: Int { parts.reduce(0) { $0 + $1.text.split(separator: "\n", omittingEmptySubsequences: false).count } }
+  var lines: Int { Self.rows(parts) }
+  // Rows on the card, not line breaks: one long line wraps out of sight just as well.
+  // shortcut: assumes about 50 characters a row, measure the text if the card's width changes.
+  static func rows(_ parts: [Part]) -> Int {
+    parts.reduce(0) { sum, p in p.text.split(separator: "\n", omittingEmptySubsequences: false).reduce(sum) { $0 + 1 + $1.count / 50 } }
+  }
 
   static let first = ["command", "file_path", "notebook_path", "path", "url", "query", "pattern"]
   static let names = [
