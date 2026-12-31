@@ -221,7 +221,7 @@ struct Preferences: View {
     }.confirmationDialog("Restore settings and keep saved data?", isPresented: $reset) {
       Button("Restore") {
         for key in defaults.persistentDomain(forName: Bundle.main.bundleIdentifier!)?.keys
-          ?? [String: Any]().keys where !(["rtf", "items", "Water", "Water day"] + SpotifyAccount.savedKeys + GoogleCalendar.savedKeys).contains(key)
+          ?? [String: Any]().keys where !(["rtf", "items", "Water", "Water day", "Gemini key"] + SpotifyAccount.savedKeys + GoogleCalendar.savedKeys).contains(key)
         { defaults.removeObject(forKey: key) }
         host.register()
         NSApp.setActivationPolicy(.accessory)
