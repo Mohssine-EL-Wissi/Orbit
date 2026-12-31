@@ -2,7 +2,7 @@
 
 Orbit turns the notch of a MacBook into a small island for music, tasks, your calendar, timers and more, with a pixel character who lives beside it.
 
-![Home, with the music, today's tasks and events, and quick tools](docs/home.png)
+![Home, with the music, today's tasks and events, and quick tools](docs/home-music.png)
 
 ## What it does
 
