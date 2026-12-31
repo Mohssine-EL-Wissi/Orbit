@@ -79,6 +79,8 @@ extension Model {
     i.kind = Remind.kind
     // The clock shows minutes, so it rings when the minute begins.
     i.date = Calendar.current.dateInterval(of: .minute, for: i.date)?.start ?? i.date
+    // Set on a weekend, a weekday reminder begins on the next weekday, if one is left before its end.
+    if i.group == "Weekdays", Calendar.current.isDateInWeekend(i.date) { i.date = Remind.next(i, after: i.date) ?? i.date }
     i.title = i.title.trimmingCharacters(in: .whitespacesAndNewlines)
     let old = items.first { $0.id == i.id }
     if old?.date != i.date || old?.group != i.group { i.amount = Calendar.current.component(.day, from: i.date) }
