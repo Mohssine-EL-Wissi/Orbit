@@ -26,7 +26,13 @@ Say Spotify plays "Japanese Denim" by Daniel Caesar. The island grows out of the
 
 ![The three characters at their campfire](docs/characters.png)
 
-The music picture is a real screenshot of Orbit, and the song's cover belongs to its owners. The cover in the Home picture was drawn for this page. The names, events, tasks and class in these pictures are made up.
+At night the whole top of the screen turns into a sky, with stars and the moon in its real shape. The characters and the panther sleep beside what is left of their fire, while the music plays on.
+
+![The top of the screen at night, from one side to the other](docs/night.png)
+
+![A close-up: Nyx, Corin, Pip and Rook asleep by the embers, under the moon](docs/asleep.png)
+
+The music and night pictures are real screenshots of Orbit, and the song's cover belongs to its owners. The cover in the Home picture was drawn for this page. The names, events, tasks and class in these pictures are made up.
 
 ## What you need
 
