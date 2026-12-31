@@ -91,7 +91,3 @@ Tasks, notes and settings stay in Orbit's preferences on your Mac, checklists an
 - A free Gemini key has a daily limit. Orbit keeps recording and catches up later.
 - Orbit can't see whether Granola is recording.
 - Google Tasks aren't included, and Google Calendar guests aren't mailed about changes.
-
-## About
-
-Orbit is an independent app that began from studying NotchBox, and it is not affiliated with NotchBox or its makers. All the characters were drawn for Orbit.
