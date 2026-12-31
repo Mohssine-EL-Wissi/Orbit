@@ -1,13 +1,14 @@
 import AppKit
 
 // The character's film. Orbit works out a few seconds ahead what happens in the strip, and hands it
-// to Core Animation as one picture sheet and a handful of keyframes. The system plays them, so Orbit
+// to Core Animation as small pictures and a handful of keyframes. The system plays them, so Orbit
 // sleeps until something has to be decided.
 
 // Every picture that can appear, on one common canvas with one common ground.
 enum Cell: Hashable {
-  case he(Who, PipPose, Bool)
-  case nyx(NyxPose, Bool)
+  // Kept apart: a film has thousands of places for a pose, and most are empty.
+  indirect case he(Who, PipPose, Bool)
+  indirect case nyx(NyxPose, Bool)
   case door(Int, Int, Bool)
   case fire(CampArt.Fire, Int)
   case grub(GrubArt.Look, Bool)
@@ -45,55 +46,15 @@ enum Cell: Hashable {
     case .comet(let left): return (Sky.comet, Sky.colors, Sky.tail, 24 - Sky.tail / 2, 0, left)
     }
   }
-}
-
-// One big image that grows by whole batches and stays with the system.
-final class Sheet {
-  static let columns = 24
-  static let rows = 28
-  private var data = [UInt8](repeating: 0, count: columns * Cell.width * rows * Cell.height * 4)
-  private(set) var places = [Cell: Int]()
-  private(set) var image: CGImage?
-  // How often a new image had to be made. For tests.
-  private(set) var uploads = 0
-  func add(_ cells: Set<Cell>) {
-    let new = cells.filter { places[$0] == nil }
-    guard !new.isEmpty else { return }
-    if places.count + new.count > Self.columns * Self.rows {
-      // Full, which takes several characters. Start over with what is on screen.
-      places = [:]
-      data = [UInt8](repeating: 0, count: data.count)
-      cells.forEach(draw)
-    } else {
-      new.forEach(draw)
-    }
-    uploads += 1
-    image = CGImage(
-      width: Self.columns * Cell.width, height: Self.rows * Cell.height, bitsPerComponent: 8, bitsPerPixel: 32,
-      bytesPerRow: Self.columns * Cell.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-      provider: CGDataProvider(data: Data(data) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-  }
-  private func draw(_ c: Cell) {
-    let place = places.count
-    places[c] = place
-    let d = c.drawing
-    let left = place % Self.columns * Cell.width + d.x, top = place / Self.columns * Cell.height + d.y
-    for (i, dot) in d.dots.enumerated() {
-      guard let dot, let v = d.colors[dot] else { continue }
+  // The drawing in its place on the common canvas.
+  var picture: CGImage {
+    let d = drawing
+    var dots = [Character?](repeating: nil, count: Self.width * Self.height)
+    for (i, dot) in d.dots.enumerated() where dot != nil {
       let x = i % d.width
-      let at = ((top + i / d.width) * Self.columns * Cell.width + left + (d.flipped ? d.width - 1 - x : x)) * 4
-      data[at] = UInt8(v >> 16 & 255)
-      data[at + 1] = UInt8(v >> 8 & 255)
-      data[at + 2] = UInt8(v & 255)
-      data[at + 3] = 255
+      dots[(d.y + i / d.width) * Self.width + d.x + (d.flipped ? d.width - 1 - x : x)] = dot
     }
-  }
-  // In the layer's own units, counted from the bottom as Core Animation does on the Mac.
-  func rect(_ c: Cell) -> CGRect {
-    let p = places[c] ?? 0
-    let w = 1 / CGFloat(Self.columns), h = 1 / CGFloat(Self.rows)
-    return CGRect(x: CGFloat(p % Self.columns) * w, y: 1 - CGFloat(p / Self.columns + 1) * h, width: w, height: h)
+    return PixelArt.image(dots, d.colors, width: Self.width, flipped: false)
   }
 }
 
@@ -107,8 +68,10 @@ struct Shot: Equatable {
 }
 struct Moment: Equatable {
   // From the back to the front.
-  enum Slot: Int, CaseIterable { case comet, door, fire, relic, pot, grub, nyx, he, toy, arm, dust, note }
+  enum Slot: Int, CaseIterable { case comet, door, fire, relic, pot, grub, nyx, mate, mate2, he, toy, arm, dust, note }
   var shots = [Shot?](repeating: nil, count: Slot.allCases.count)
+  // For everyone besides him.
+  static let others: [Slot] = [.mate, .mate2]
   subscript(_ s: Slot) -> Shot? {
     get { shots[s.rawValue] }
     set { shots[s.rawValue] = newValue }
@@ -174,7 +137,9 @@ enum Cut {
 // The one window all of it happens in: as wide as the screen, and clicks go through it.
 final class StripKeeper {
   private(set) var window: PipKeeper.Window?
-  let sheet = Sheet()
+  // Those of the film that plays, and of the ones before it until there are too many.
+  private(set) var pictures = [Cell: CGImage]()
+  static let most = 150
   private let actors = Moment.Slot.allCases.map { _ in CALayer() }
   // Grub comes out of the gate, so what is still inside is cut off at the edge of this.
   private let stage = CALayer()
@@ -216,8 +181,8 @@ final class StripKeeper {
     if w.level != level { w.level = level }
     var cells = Set<Cell>()
     for m in film { for s in m.shots { if let s { cells.insert(s.cell) } } }
-    let old = sheet.uploads
-    sheet.add(cells)
+    if pictures.count > Self.most { pictures = pictures.filter { cells.contains($0.key) } }
+    for c in cells where pictures[c] == nil { pictures[c] = c.picture }
     var box = CGRect(origin: .zero, size: frame.size)
     let t = film.lazy.compactMap(\.tube).last
     if let t {
@@ -237,14 +202,10 @@ final class StripKeeper {
       let l = actors[s.rawValue]
       let shots = film.map { $0[s] }
       guard shots.contains(where: { $0 != nil && $0!.alpha > 0 }) else {
-        if !l.isHidden {
-          l.isHidden = true
-          l.removeAllAnimations()
-        }
+        if !l.isHidden { rest(l) }
         continue
       }
       l.isHidden = false
-      if old != sheet.uploads || l.contents == nil { l.contents = sheet.image }
       let box = CGSize(width: CGFloat(Cell.width) * size, height: CGFloat(Cell.height) * size)
       if l.bounds.size != box {
         l.bounds.size = box
@@ -319,15 +280,15 @@ final class StripKeeper {
     move("position.y", shots.map { level + CGFloat($0.up) }, rate: most)
     move("opacity", shots.map { CGFloat($0.alpha) }, rate: 30)
     do {
-      let path = "contentsRect", values = shots.map { NSValue(rect: sheet.rect($0.cell)) }
-      l.setValue(values.last!, forKeyPath: path)
-      let s = Cut.steps(values)
+      let path = "contents"
+      l.contents = pictures[shots.last!.cell]
+      let s = Cut.steps(shots.map(\.cell))
       guard s.values.count > 1 else {
         l.removeAnimation(forKey: path)
         return
       }
       let a = CAKeyframeAnimation(keyPath: path)
-      a.values = s.values
+      a.values = s.values.map { pictures[$0]! }
       a.keyTimes = s.times.map { NSNumber(value: $0) }
       a.calculationMode = .discrete
       add(a, path, 15)
@@ -343,9 +304,14 @@ final class StripKeeper {
     CATransaction.setDisableActions(true)
     defer { CATransaction.commit() }
     sky.clear()
-    for l in actors {
-      l.removeAllAnimations()
-      l.isHidden = true
-    }
+    actors.forEach(rest)
+    pictures = [:]
+  }
+  // What plays keeps its pictures by itself.
+  func forget() { pictures = [:] }
+  private func rest(_ l: CALayer) {
+    l.isHidden = true
+    l.removeAllAnimations()
+    l.contents = nil
   }
 }

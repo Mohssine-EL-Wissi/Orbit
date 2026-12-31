@@ -19,12 +19,19 @@ func clockText(_ d: Date, _ short: Bool) -> String {
     ? String(format: "%d:%02d %@", h % 12 == 0 ? 12 : h % 12, m, h < 12 ? "AM" : "PM")
     : String(format: "%02d:%02d", h, m)
 }
+extension Model {
+  // Whether the title ends before the timer in the middle of the open window.
+  var titleFits: Bool {
+    guard running || paused, tab != "Timers" else { return true }
+    let words = (title(tab) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 20, weight: .semibold)]).width
+    return barWidth + 39 + words + 8 < (pageWidth - FlipSize.small.size(flipText(seconds)).width) / 2
+  }
+}
 struct Root: View {
   @EnvironmentObject var m: Model
   @ObservedObject var morph = host.m.morph
   @ObservedObject var pace = host.m.pace
   @ObservedObject var claude = host.m.claude
-  @State var targeted = false
   private var playerOpacity: Double {
     let t = min(1, max(0, (m.reveal - 0.38) / 0.62))
     return t * t * (3 - 2 * t)
@@ -47,7 +54,7 @@ struct Root: View {
       if m.island || m.closingPlayer {
         Color.black.overlay(alignment: .top) {
           ZStack(alignment: .top) {
-            if m.reveal < 0.6 && (m.compactMusic || m.islandTimer) {
+            if m.reveal < 0.6 && m.notchBusy {
               CompactNotch().frame(
                 width: host.compactWidth - 2 * host.compactInset,
                 height: host.top
@@ -58,7 +65,12 @@ struct Root: View {
               .opacity(playerOpacity).scaleEffect(0.95 + 0.05 * m.reveal, anchor: .top)
               .offset(y: -9 * (1 - playerOpacity))
           }
-        }.clipped()
+        }.clipped().overlay(alignment: .topLeading) {
+          // Beside the camera, over the house.
+          if let r = m.recording {
+            ClassDot(sign: r).frame(height: host.top).padding(.leading, 44).opacity(playerOpacity)
+          }
+        }
       } else if m.expanded || morph.closing {
         // An overlay keeps everything pinned to the top middle while the window is still small.
         Color.clear.overlay(alignment: .top) { ZStack(alignment: .top) {
@@ -66,7 +78,7 @@ struct Root: View {
             Group {
               if morph.overPlayer {
                 MusicIsland().frame(width: IslandOutline.bodyWidth, height: host.playerHeight)
-              } else if m.compactMusic || m.islandTimer {
+              } else if m.notchBusy {
                 CompactNotch().frame(
                   width: host.compactWidth - 2 * host.compactInset, height: host.top)
               }
@@ -94,60 +106,29 @@ struct Root: View {
           if morph.active && m.flag("Glass") { Color.black.opacity(1 - morph.home) }
         }
       } else {
-        (m.idleHidden || (m.flag("Transparent") && !m.compactMusic && !m.islandTimer))
+        (m.idleHidden || (m.flag("Transparent") && !m.notchBusy))
           ? Color.black.opacity(0.001) : .black
       }
     }
-    .opacity(morph.active ? morph.fade : host.calm && !m.expanded && m.compactMusic && host.restWidth == 0 ? m.presence : 1)
+    .opacity(morph.active ? morph.fade : host.calm && !m.expanded && m.compactMusic && host.restWidth == 0 && m.recording == nil ? m.presence : 1)
     .clipShape(outline)
     .contentShape(outline)
     .font(UI.body).buttonStyle(Press(.secondary)).toggleStyle(SwitchStyle())
     .textFieldStyle(FieldStyle()).focusEffectDisabled()
     .preferredColorScheme(.dark).tint(UI.tint)
-    .onDrop(of: ["public.file-url"], isTargeted: $targeted) { providers in
-      let group = DispatchGroup()
-      var urls = [URL]()
-      for p in providers {
-        group.enter()
-        p.loadItem(forTypeIdentifier: "public.file-url", options: nil) { v, _ in
-          DispatchQueue.main.async {
-            defer { group.leave() }
-            let file =
-              (v as? URL) ?? (v as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
-            if let u = file, u.isFileURL {
-              urls.append(u)
-              m.addToTray([u])
-            }
-          }
-        }
-      }
-      group.notify(queue: .main) {
-        if m.flag("AirDrop on drop"), !urls.isEmpty,
-          let svc = NSSharingService(named: .sendViaAirDrop), svc.canPerform(withItems: urls)
-        {
-          svc.perform(withItems: urls)
-        }
-      }
-      m.choose("Tray")
-      host.show(true, true)
-      return true
-    }
   }
   var home: some View {
     VStack(spacing: 0) {
       HStack {
+        if let r = m.recording { ClassDot(sign: r).padding(.leading, m.narrow ? m.barWidth : 0) }
         // The whole date or none. Over the icons there is no room for it.
         if !m.narrow {
           Text(m.now, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
             .foregroundStyle(chosenColor("Date color")).lineLimit(1).fixedSize()
         }
         Spacer()
-        if m.flag("Battery") && !m.running {
+        if m.flag("Battery") {
           Text(String(m.battery.prefix(4))).font(UI.note).foregroundStyle(UI.dim)
-        }
-        if m.running || m.paused {
-          Button { m.choose("Timers") } label: { FlipClock(seconds: m.seconds, color: m.timerTint).opacity(m.running ? 1 : 0.4) }
-            .buttonStyle(Press(.label)).help("Open Timers").accessibilityLabel("Timer, " + formatTime(m.seconds))
         }
       }.padding(.horizontal, 19).frame(height: host.top + 6)
       HStack(spacing: 0) {
@@ -155,7 +136,8 @@ struct Root: View {
         SidebarEdge()
         VStack(alignment: .leading, spacing: UI.pad) {
           HStack {
-            Text(m.title(m.tab)).font(UI.title)
+            // Where the timer in the middle needs its place, the marked name in the bar says it.
+            Text(m.title(m.tab)).font(UI.title).opacity(m.titleFits ? 1 : 0)
               .accessibilityAddTraits(.isHeader)
             Spacer()
             if m.flag("Window clock") {
@@ -169,6 +151,14 @@ struct Root: View {
           ).animation(UI.quick, value: m.tab)
         }
       }.padding(.horizontal, 14).padding(.bottom, 14)
+    }
+    // In the middle, right under the camera. The page of the timers has the big one.
+    .overlay(alignment: .top) {
+      if (m.running || m.paused) && m.tab != "Timers" {
+        Button { m.choose("Timers") } label: { FlipClock(seconds: m.seconds, color: m.timerTint).opacity(m.running ? 1 : 0.4) }
+          .buttonStyle(Press(.label)).help("Open Timers").accessibilityLabel("Timer, " + formatTime(m.seconds))
+          .padding(.top, host.top + 4).transition(.opacity)
+      }
     }
     .disabled(claude.current != nil || Welcome.due(m))
     .overlay {
@@ -208,6 +198,7 @@ struct Planner: View {
   @State var title = ""
   @State var date = Date().addingTimeInterval(3600)
   @State var done = false
+  @State private var reminder: Item?
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack {
@@ -217,7 +208,7 @@ struct Planner: View {
           title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
         ScrollView {
-          VStack(alignment: .leading, spacing: 10) {
+          LazyVStack(alignment: .leading, spacing: 10) {
             Group {
               let a = m.items.filter { $0.kind == "Today" && $0.done == done }
               HStack {
@@ -257,10 +248,10 @@ struct Planner: View {
             }
             if m.calendars.isEmpty {
               Button("Connect Google Calendar") { m.choose("Calendar") }
-            } else if m.events.isEmpty {
+            } else if agenda.isEmpty {
               EmptyNote(symbol: "calendar", text: "No events today.")
             }
-            ForEach(m.events) { e in
+            ForEach(agenda) { e in
               HStack {
                 Circle().fill(Color(cgColor: e.calendar.cgColor)).frame(width: 8)
                 Text(
@@ -271,11 +262,19 @@ struct Planner: View {
               }.tile()
             }
             Divider().overlay(UI.line)
-            if m.lists.isEmpty {
-              Button("Connect Reminders") { m.access(.reminder) }
-            } else {
+            HStack {
               Text("Reminders").font(UI.heading)
-              ForEach(m.reminders, id: \.calendarItemIdentifier) { r in
+              Spacer()
+              Button("Add reminder") { reminder = Item(kind: Remind.kind, date: Date().addingTimeInterval(3600)) }
+                .popover(item: $reminder) { r in ReminderEditor(item: r) { reminder = nil }.font(UI.body).buttonStyle(Press(.secondary)).textFieldStyle(FieldStyle()) }
+            }
+            ForEach(m.reminding) { ReminderRow(item: $0) }
+            if m.lists.isEmpty {
+              Button("Connect Apple Reminders") { m.access(.reminder) }
+            } else {
+              Text("In Apple Reminders").font(UI.heading)
+              let own = Set(m.reminding.map(\.body))
+              ForEach(m.reminders.filter { !own.contains($0.calendarItemIdentifier) }, id: \.calendarItemIdentifier) { r in
                 Button {
                   do {
                     r.isCompleted = true
@@ -295,6 +294,7 @@ struct Planner: View {
         }
     }
   }
+  private var agenda: [DayEvent] { m.events.filter { $0.reminder == nil } }
   func add() {
     let s = title.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !s.isEmpty else { return }

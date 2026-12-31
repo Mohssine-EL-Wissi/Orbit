@@ -6,21 +6,27 @@ Orbit turns the notch of a MacBook into a small island for music, tasks, your ca
 
 ## What it does
 
-- **Music**: what is playing in Spotify or Apple Music, with controls and a way to add the song to a Spotify playlist.
-- **Plan**: tasks, Google Calendar by day, week and month, notes, a flip clock with timers, and small trackers.
-- **Files and text**: a tray for files, pinned folders, snippets, and a clipboard history that is off until you turn it on.
+- **Music**: what is playing in Spotify or Apple Music, with controls and a way to add the song to a playlist.
+- **Plan**: tasks, Google Calendar by day, week and month, reminders that can repeat and end on a day you choose, notes, and small trackers.
+- **Focus**: focus cycles, breaks, a countdown and a stopwatch on a flip clock. A running timer stays small at the top of the screen.
+- **Class notes**: records a class, writes it down and turns it into notes. You choose who listens and who writes. Or let Granola do it.
+- **Files and text**: a tray that keeps what you drag onto the island, screenshots too, pinned folders, snippets, and a clipboard history that is off until you turn it on.
 - **Your AI**: shows what Claude Code or Codex is doing on this Mac, and lets you answer its permission questions.
-- **Character**: Corin and his panther Nyx, Rook or Pip walk beside the island, bring messages and camp under the stars at night. They hide during full-screen video.
+- **Characters**: Corin and his panther Nyx, Rook and Pip, one of them or all together. They walk beside the island, bring messages, and camp under the stars at night. They hide during full-screen video.
 
 | Music | A permission question |
 | --- | --- |
-| ![The music island](docs/music.png) | ![Claude Code asks before it runs a command](docs/request.png) |
+| ![Japanese Denim by Daniel Caesar in the music island](docs/music.png) | ![Claude Code asks before it runs a command](docs/request.png) |
+
+Say Spotify plays "Japanese Denim" by Daniel Caesar. The island grows out of the notch with the cover and four moving bars. Hover over it to pause, skip or seek, and press + to put the song in one of your playlists.
 
 ![The calendar's day view](docs/calendar.png)
 
+![Notes of a class while it is being recorded](docs/class.png)
+
 ![The three characters at their campfire](docs/characters.png)
 
-The names, songs, events and tasks in these pictures are made up.
+The song is real, its cover here was drawn for this page. The names, events, tasks and class in these pictures are made up.
 
 ## What you need
 
@@ -49,26 +55,36 @@ macOS asks when a feature first needs one. Everything else works without it.
 | Permission | What for |
 | --- | --- |
 | Automation | Showing and controlling Spotify, Apple Music or a Safari tab |
+| Microphone | Recording a class, only after you press Record class |
 | Calendars | Showing and adding events from the Google accounts on this Mac |
-| Reminders | Showing and completing reminders |
+| Reminders | Showing your Apple reminders, and saving Orbit's there if you turn that on |
 | Camera | The mirror, only while it is open |
 | Accessibility | Lets the character stand between menu names. Optional, and never asked for by itself |
-| Keychain | Keeping your Google and Spotify sign-ins |
+| Keychain | Keeping your Google and Spotify sign-ins and your Gemini key |
 
 A double press in the trackpad's top left corner sends the character away or brings him back. macOS has no public way to notice that, so Orbit uses Apple's private MultitouchSupport framework for it. It keeps no positions, and a switch in Settings turns it off. A macOS update could stop it from working.
 
-## Your own Google and Spotify sign-in
+## Your own accounts and keys
 
 No account or key comes with Orbit.
 
 - **Google Calendar** works through the accounts in System Settings → Internet Accounts. For faster updates you can connect directly with a client you create in Google Cloud.
 - **Spotify playlists** need your own Spotify developer app and a Premium account. Showing and controlling the music doesn't.
 
-The steps for both are in [the long guide](docs/guide.md), which also describes every feature in detail.
+- **Class notes** need your own Gemini key for classes in several languages. With a free key Google may use the recording, and people there may listen to it. English alone also works on the Mac itself, with macOS 26. Gemini, Claude Code or Codex can write the notes. Orbit asks before anything leaves the Mac.
+
+The steps are in [the long guide](docs/guide.md), which also describes every feature in detail.
 
 ## Where your data is
 
-Tasks, notes and settings stay in Orbit's preferences on your Mac, checklists and playlist IDs in `~/Library/Application Support/Orbit`, and sign-ins in your Keychain. Clipboard history and the tray are in memory only. None of it is in this folder.
+Tasks, notes and settings stay in Orbit's preferences on your Mac, checklists and playlist IDs in `~/Library/Application Support/Orbit`, and sign-ins in your Keychain. Class recordings, transcripts and notes are in the `Classes` folder there. Clipboard history is in memory only. The tray remembers where your files are, and keeps a copy only of things without a place of their own, such as a fresh screenshot. None of it is in this folder.
+
+## Limits
+
+- Permission questions come only from Claude Code and Codex on this Mac, once you connect them. Requests from normal Claude chats, Cowork or cloud sessions don't reach Orbit.
+- A free Gemini key has a daily limit. Orbit keeps recording and catches up later.
+- Orbit can't see whether Granola is recording.
+- Google Tasks aren't included, and Google Calendar guests aren't mailed about changes.
 
 ## About
 

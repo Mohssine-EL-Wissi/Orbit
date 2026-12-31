@@ -115,6 +115,8 @@ struct ClaudeSession: Identifiable {
   var updated = Date()
   // The session's own name, if it has one.
   var title = ""
+  // The name of the checklist Claude keeps in a project chat. While that one runs, it is the list.
+  var heading = ""
   // Claude's checklist in its own order, and whether that is all of it.
   var steps = [ClaudeStep]()
   var whole = false
@@ -135,6 +137,8 @@ final class ClaudeStore: ObservableObject {
   @Published private(set) var listening = false
   // The request on screen and when it appeared. Clicks right after that don't count.
   var shown: (id: UUID, at: Date)?
+  // The card that shows it.
+  var holder: UUID?
   var current: ClaudeRequest? { requests.first }
   var changed: () -> Void = {}
   let ledger = ClaudeLedger()
@@ -150,7 +154,7 @@ final class ClaudeStore: ObservableObject {
   private var link: ClaudeLink?
   // Sessions waiting for something only Claude's own window can take, and what it is.
   private var waiting = [String: String]()
-  static let pause = 0.5
+  static let pause = 0.8
   static let most = 20
 
   func listen(_ url: URL = ClaudeLink.standard) {
@@ -205,12 +209,14 @@ final class ClaudeStore: ObservableObject {
       tool: Self.name(e.tool), agent: plain(e.agent), parts: ClaudeRequest.parts(e.input),
       reply: reply, title: e.ai.rawValue + " needs your OK", source: e)
     requests.append(r)
+    reply.onGone(.main) { [weak self] in self?.drop(r.id) }
+    changed()
+    // He asks it himself.
+    guard !host.pip.asking else { return }
     host.m.messages.post(
       Message(
         kind: .needs, text: "\(e.ai.rawValue) needs your OK: \(oneLine(e.project, 40))", short: e.ai.rawValue + " needs your OK",
         page: "Claude", session: Self.asking(e.session), ai: e.ai, asks: true))
-    reply.onGone(.main) { [weak self] in self?.drop(r.id) }
-    changed()
   }
   private func tell(_ e: ClaudeEvent, _ title: String, _ detail: String = "") {
     guard waiting[e.session] != title else { return }

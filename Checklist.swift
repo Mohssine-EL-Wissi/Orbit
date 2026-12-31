@@ -129,7 +129,7 @@ struct StepCard: View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: UI.gap) {
         Image(systemName: "checklist").font(.system(size: 12))
-        Text(verbatim: s.project).font(UI.heading).lineLimit(1).layoutPriority(1)
+        Text(verbatim: s.heading.isEmpty ? s.project : s.heading).font(UI.heading).lineLimit(1).layoutPriority(1)
         Text(verbatim: note).font(.system(size: 12)).foregroundStyle(UI.dim).lineLimit(1)
         Spacer(minLength: 4)
         Text((late ? "Last update " : "") + ago(s.updated, now)).font(UI.note).foregroundStyle(late ? UI.warning : UI.dim).fixedSize()

@@ -164,6 +164,7 @@ struct Preferences: View {
           Button("Privacy settings") {
             openURL("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
           }
+          ReminderSwitch()
           if !m.direct { GoogleAccountChoice() }
           ForEach(m.calendars.map { ($0.id, $0.title) } + m.lists.map { ($0.calendarIdentifier, ($0.source?.title ?? "Reminders") + " / " + $0.title) }, id: \.0) { id, name in
             let key = "hide" + id
@@ -175,6 +176,7 @@ struct Preferences: View {
         }
         section("Google Calendar, direct") { GoogleSettings(google: m.google) }
         section("Your AI") { AISettings(claude: m.claude) }
+        section("Class notes") { ClassSettings(book: m.classes) }
         section("Tray & clipboard") {
           flags(["AirDrop on drop", "Record clipboard", "Preview", "Combine with snippets"])
           step("History", 5...500, 5)
@@ -192,7 +194,7 @@ struct Preferences: View {
         section("Clock") { ClockSettings() }
         section("Timers & water") {
           ForEach(["Focus", "Short break", "Long break", "Countdown"], id: \.self) { s in
-            step(s, 1...180)
+            LengthPicker(name: s)
           }
           step("Segments", 1...10)
           flags(["Auto start", "Timer sound", "Timer alert", "Session sound", "Session alert"])

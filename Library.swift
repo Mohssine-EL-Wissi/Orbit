@@ -40,14 +40,17 @@ struct LibraryView: View {
             Button("Drag all") {}.overlay { FileDrag(urls: { m.outgoing(m.tray) }) }.help("Drag every file at once")
           }
           Spacer()
-          Button("Clear tray") { m.tray = [] }.disabled(m.tray.isEmpty)
+          Button("Clear tray") { m.untray(m.tray) }.disabled(m.tray.isEmpty)
         }
-        if m.tray.isEmpty {
+        if m.dropping || m.tray.isEmpty {
           EmptyNote(
             symbol: "tray.and.arrow.down",
-            text: "Drop files here, then drag them out or AirDrop them."
-          ).tile()
-        } else {
+            text: m.dropping ? "Let go to keep it here." : "Drop files or pictures here, then drag them out or AirDrop them."
+          ).tile().overlay {
+            if m.dropping { RoundedRectangle(cornerRadius: UI.radius).strokeBorder(UI.tint, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])) }
+          }
+        }
+        if !m.tray.isEmpty {
           fileList(m.tray).onAppear { m.checkTray() }
         }
       case "Files":
@@ -79,6 +82,8 @@ struct LibraryView: View {
           EmptyNote(symbol: "folder", text: "Add a folder to browse it here.").tile()
         }
       case "Notes":
+        Segments(options: ["My notes", "Classes"], selection: setting("Notes page", "My notes")).frame(width: 240)
+        if m.keyRevision >= 0, defaults.string(forKey: "Notes page") == "Classes" { ClassPage(book: m.classes) } else {
         HStack {
           Button("Font") { NSFontManager.shared.orderFrontFontPanel(nil) }
           Button("Color") { NSColorPanel.shared.orderFront(nil) }
@@ -89,6 +94,7 @@ struct LibraryView: View {
           Text("Saved automatically").font(UI.note).foregroundStyle(UI.dim)
         }
         RichNotes().background(UI.card, in: RoundedRectangle(cornerRadius: UI.radius))
+        }
       case "Clipboard":
         if m.flag("Combine with snippets") { Button("Snippets") { m.choose("Snippets") } }
         clips
@@ -201,7 +207,7 @@ struct LibraryView: View {
               }
               icon("airplayaudio", "AirDrop") { air([u]) }
             }
-            if m.tab == "Tray" { icon("xmark", "Remove") { m.tray.removeAll { $0 == u } } }
+            if m.tab == "Tray" { icon("xmark", "Remove") { m.untray([u]) } }
           }.tile()
         }
       }

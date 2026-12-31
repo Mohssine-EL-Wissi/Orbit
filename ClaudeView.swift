@@ -9,13 +9,7 @@ struct RequestCard: View {
   @State private var ready = false
   var body: some View {
     if let r = claude.current {
-      card(r).id(r.id).onDisappear { if claude.shown?.id == r.id { claude.shown = nil } }
-        .task(id: r.id) {
-          ready = false
-          claude.shown = (r.id, Date())
-          try? await Task.sleep(for: .seconds(ClaudeStore.pause))
-          if !Task.isCancelled { ready = true }
-        }
+      card(r).modifier(Claim(claude: claude, id: r.id, ready: $ready)).id(r.id)
     }
   }
   private func card(_ r: ClaudeRequest) -> some View {
@@ -25,8 +19,7 @@ struct RequestCard: View {
           .frame(width: 30, height: 30).background(UI.fill, in: RoundedRectangle(cornerRadius: 8))
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: r.title).font(.system(size: 15, weight: .semibold))
-          Text(verbatim: [r.project, appName(r.app) ?? "", r.agent.isEmpty ? "" : "helper: " + r.agent]
-            .filter { !$0.isEmpty }.joined(separator: " · "))
+          Text(verbatim: r.whose)
             .font(.system(size: 12)).foregroundStyle(UI.dim).lineLimit(1).help(Text(verbatim: r.folder))
         }
         Spacer(minLength: 0)
@@ -47,18 +40,12 @@ struct RequestCard: View {
         .background(UI.field, in: RoundedRectangle(cornerRadius: UI.small))
         .clipShape(RoundedRectangle(cornerRadius: UI.small))
       HStack(spacing: UI.gap) {
-        Button("Answer in " + r.ai.rawValue) { later(r) }
+        Button("Answer in " + r.ai.rawValue) { r.later(claude) }
           .help("Orbit gives no answer, and \(r.ai.rawValue) asks you itself.")
         Spacer()
         RealClick("Deny", primary: false, ready: ready) { claude.answer(r.id, allow: false) }
         RealClick("Allow once", primary: true, ready: ready) { claude.answer(r.id, allow: true) }
       }
-    }
-  }
-  private func later(_ r: ClaudeRequest) {
-    claude.dismiss()
-    if appName(r.app) != nil {
-      NSRunningApplication.runningApplications(withBundleIdentifier: r.app).first?.activate()
     }
   }
 }
@@ -207,10 +194,12 @@ struct AIWork: View {
   // The list from the file, if it is this AI's.
   static func list(_ k: ChecklistKeeper, _ ai: AITool) -> LocalList? { k.list.flatMap { $0.owner == ai ? $0 : nil } }
   var body: some View {
-    let file = Self.list(checklist, ai), lists = claude.lists(ai)
+    let lists = claude.lists(ai)
+    // The same list from the session itself is newer.
+    let file = Self.list(checklist, ai).flatMap { f in lists.contains { $0.heading == f.title } ? nil : f }
     if state.connected { trouble } else { intro }
     if let file { StepCard(session: file.session(m.now), note: file.source, now: m.now) }
-    ForEach(lists) { StepCard(session: $0, note: $0.title, now: m.now) }
+    ForEach(lists) { StepCard(session: $0, note: $0.heading.isEmpty ? $0.title : $0.project, now: m.now) }
     if state.connected, file == nil, lists.isEmpty, !ledger.entries.contains(where: { $0.owner == ai }) {
       EmptyNote(symbol: "sparkle", text: "Nothing from \(ai.full) yet. Its checklists and finished work show here.").frame(height: 90)
     }
@@ -219,7 +208,7 @@ struct AIWork: View {
   private var intro: some View {
     VStack(alignment: .leading, spacing: UI.pad) {
       Text("See and answer \(ai.full) from the notch").font(UI.heading)
-      line("hand.raised", "When \(ai.full) needs your OK, Orbit opens and you choose Deny or Allow once.")
+      line("hand.raised", "When \(ai.full) needs your OK, the character asks you, and you choose Deny or Allow once right there. Without him, the island asks.")
       line("checklist", ai == .claude ? "See which steps are left and what is finished." : "See what is finished, and the steps when Codex keeps a plan.")
       Button("Connect") { host.openSettings("Your AI") }.buttonStyle(Press(.primary))
     }.frame(maxWidth: .infinity, alignment: .leading).tile()

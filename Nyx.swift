@@ -21,6 +21,8 @@ struct NyxBrain {
     var door: PipBrain.Door?
     // The fire he sits at, which is no place for her.
     var fire: CGFloat?
+    // Others sit on the far side of it, so she stays on his.
+    var party = false
   }
   static let wide: CGFloat = 20
   // From his middle to hers when she stands beside him, in pixels.
@@ -118,7 +120,7 @@ struct NyxBrain {
       // Close to the fire he may lie in his bag, which is longer.
       let wide = he.fire == nil ? off : 24 * size
       let other = he.fire == nil ? off : 37 * size
-      target = [hx + CGFloat(side) * wide, hx - CGFloat(side) * other].first { range.contains($0) }
+      target = [hx + CGFloat(side) * wide, hx - CGFloat(side) * other].prefix(he.party && he.fire != nil ? 1 : 2).first { range.contains($0) }
     }
     let doorway = { (left: Bool) -> CGFloat in left ? w.solid.lowerBound - 6 * size : w.solid.upperBound + 6 * size }
     // How far out of the door she is, from 0 to 1.
@@ -246,7 +248,8 @@ struct NyxBrain {
       return
     }
     // Her own time to notice that he left, or stands on her tail.
-    if d > (he.fire == nil ? 34 : 44) || close && ![.walk, .run].contains(he.act) {
+    let across = he.party && he.fire.map { ($0 < hx) == (here < hx) } ?? false
+    if d > (he.fire == nil ? 34 : 44) || across || close && ![.walk, .run].contains(he.act) {
       if w.calm {
         if d > 60 || close { return start(.fadeOut, 0.3) }
       } else {

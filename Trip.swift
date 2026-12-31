@@ -27,6 +27,13 @@ struct PipTrip {
   // Where Nyx is when it begins, if she comes along.
   var nyx: Double?
   static let beside = 19.0
+  // The others who are out, and where they are when it begins or where they end up. They run after Grub to
+  // get him back, and come home the same way.
+  struct Other: Equatable {
+    var who: Who
+    var out: Double
+  }
+  var others = [Other]()
   // How far away he has to be set down, so that Grub has room.
   static let clear = 44.0
   // Where the gate is open from the start, as while he knocked.
@@ -56,12 +63,13 @@ struct PipTrip {
   private var falls: Double { Self.go + chase * 0.5 }
   private var caught: Double { Self.go + chase + Self.stumble }
   private var inside: Double { caught + Self.clutch + 0.5 + max(0, reach) * 0.0009 }
+  private var more: Double { 0.3 * Double(others.count) }
   private var hers: Double { nyx == nil ? 0 : 0.35 }
   var length: Double {
     switch way {
     case .fade: 0.3
-    case .lift: away ? (nyx == nil ? 1.05 : 1.9) : (nyx == nil ? 1.3 : 1.9)
-    case .chase: away ? inside + 0.28 : 2.65 + hers
+    case .lift: (away ? (nyx == nil ? 1.05 : 1.9) : (nyx == nil ? 1.3 : 1.9)) + 0.9 * Double(others.count)
+    case .chase: away ? inside + 0.28 + 0.1 * Double(others.count) : 2.65 + hers + more
     }
   }
   var done: Bool { forward ? t >= length : t <= 0 }
@@ -87,6 +95,7 @@ struct PipTrip {
     var pose = PipPose()
     var nyx: Part?
     var hers = NyxPose()
+    var others = [(part: Part, pose: PipPose)]()
     var door = 0.0
     var flame = 0
     var grub: Part?
@@ -97,7 +106,7 @@ struct PipTrip {
     var dust: (out: Double, n: Int)?
     // The part of the strip that is in use, from the edge.
     var most: Double {
-      max(he.alpha > 0 ? he.out + 8 : 0, nyx.map { $0.alpha > 0 ? $0.out + 10 : 0 } ?? 0, grub.map { $0.out + 12 } ?? 0)
+      max(he.alpha > 0 ? he.out + 8 : 0, nyx.map { $0.alpha > 0 ? $0.out + 10 : 0 } ?? 0, grub.map { $0.out + 12 } ?? 0, others.map { $0.part.alpha > 0 ? $0.part.out + 10 : 0 }.max() ?? 0)
     }
   }
   private static func part(_ t: Double, _ a: Double, _ b: Double) -> Double { min(1, max(0, (t - a) / (b - a))) }
@@ -111,6 +120,7 @@ struct PipTrip {
     case .fade:
       f.he.alpha = away ? 1 - t / length : t / length
       if let nyx { f.nyx = Part(out: nyx, alpha: f.he.alpha, left: left) }
+      f.others = others.map { (Part(out: $0.out, alpha: f.he.alpha, left: left), PipPose()) }
     case .lift: away ? lift(&f) : lower(&f)
     case .chase:
       f.flame = beat(0.13, 2)
@@ -197,6 +207,7 @@ struct PipTrip {
       f.pose.hand = .up(beat(0.12, 2))
       if t >= inside { f.he.alpha = 0 }
     }
+    f.others = others.enumerated().map { after($1.out, $0, t < inside ? g : -30 - 240 * (t - inside)) }
     guard let begin = nyx else { return }
     // She.
     let p = Self.part(t, Self.go, Self.go + 0.75)
@@ -225,6 +236,41 @@ struct PipTrip {
     }
     f.nyx = she
   }
+  // One of the others: away from Grub first, and then after him.
+  private func after(_ begin: Double, _ k: Int, _ g: Double) -> (part: Part, pose: PipPose) {
+    let n = Double(k + 1), last = max(end, nyx == nil ? 0 : hersEnd) + 19 * n
+    let to = last <= room - 10 ? last : max(10, end - 20 - 19 * n)
+    let p = Self.part(t, Self.go + 0.06 * n, Self.go + 0.8), home = caught + Self.clutch
+    var part = Part(out: begin + (to - begin) * Self.soft(p), left: to >= begin ? left : !left)
+    var pose = PipPose()
+    switch t {
+    case ..<0.3: break
+    case ..<Self.go:
+      pose.facesYou = true
+      pose.mouth = true
+      pose.legs = t < 0.45 ? .tuck : .brace
+      pose.lift = t < 0.45 ? 2 : 0
+    case ..<home where p < 1:
+      pose.legs = .run(Int(t / 0.065 + n) % 4)
+      pose.scarf = .fly(beat(0.08, 3))
+      pose.lean = 2
+      pose.lantern = .forward
+    case ..<home:
+      part.left = !left
+      pose.legs = .brace
+      pose.mouth = true
+    default:
+      let behind = min(to, g + 13 + 19 * n)
+      part.out = Self.mix(to, behind, Self.soft(Self.part(t, home, home + 0.3)))
+      part.left = !left
+      part.alpha = part.out < -14 ? 0 : 1
+      pose.legs = behind < to ? .run(Int(t / 0.065 + n) % 4) : .brace
+      pose.scarf = .fly(beat(0.08, 3))
+      pose.hand = .point
+      pose.mouth = Int(t / 0.2 + n) % 2 == 0
+    }
+    return (part, pose)
+  }
   // He has nowhere left to go, or thinks he is safe.
   private func waiting(_ f: inout Frame, _ shake: Double) {
     let safe = t < falls + Self.stumble + 0.1
@@ -250,12 +296,12 @@ struct PipTrip {
 
   // MARK: Back
   private func bring(_ f: inout Frame) {
-    let out = 0.95, back = 1.95 + hers, gone = back + 0.42
+    let out = 0.95, back = 1.95 + hers + more, gone = back + 0.42
     eyes(&f, until: 0.48)
     if t >= 0.48, t < gone {
       let p = Self.soft(Self.part(t, 0.48, out))
       f.grub = Part(out: Self.mix(-30, 14, p) - 44 * pow(Self.part(t, back, gone), 1.2), left: t < back ? left : !left)
-      if t < out + 0.12 + hers {
+      if t < out + 0.12 + hers + more {
         f.look = .push(beat(0.11, 2))
       } else if t < back {
         f.look = [.wave(beat(0.16, 2)), .dust(beat(0.14, 2)), .sorry, .wave(beat(0.16, 2))][mood % 4]
@@ -300,6 +346,18 @@ struct PipTrip {
         f.pose.facesYou = true
       }
     }
+    // The others jump out over him, one after the other.
+    f.others = others.enumerated().map { k, o in
+      let a = out + hers + 0.3 * Double(k + 1), p = Self.part(t, a - 0.1, a + 0.36)
+      var pose = PipPose()
+      pose.legs = p < 1 ? .tuck : .stand
+      pose.mouth = p < 1
+      if p == 1 {
+        pose.facesYou = true
+        pose.hand = .up(beat(0.18, 2))
+      }
+      return (Part(out: Self.mix(16, o.out, 1 - (1 - p) * (1 - p)), alpha: Self.part(t, a - 0.1, a - 0.02), up: p < 1 ? sin(p * .pi) * 9 : 0, left: left), pose)
+    }
     guard nyx != nil else { return }
     f.nyx = Part(out: -16, alpha: 0, left: left)
     let a = out + hers
@@ -331,12 +389,26 @@ struct PipTrip {
       f.arm = Part(out: far, up: him.arm)
       f.grip = .reach(him.shut ? 1 : 0)
     }
+    for (k, o) in others.enumerated() {
+      let a = 0.9 * Double(k + (nyx == nil ? 1 : 2)), his = one(a)
+      var pose = PipPose()
+      pose.eyes = .up
+      if t > a + 0.36 {
+        pose.legs = .run(beat(0.07, 4))
+        pose.mouth = true
+      }
+      f.others.append((Part(out: o.out, alpha: his.up >= Self.top ? 0 : 1, up: his.up, left: left), pose))
+      if t >= a - 0.02, t < a + 0.86 {
+        f.arm = Part(out: o.out, up: his.arm)
+        f.grip = .reach(his.shut ? 1 : 0)
+      }
+    }
     guard let nyx else { return }
     let her = one(0.9)
     f.nyx = Part(out: nyx, alpha: her.up >= Self.top ? 0 : 1, up: her.up, left: left)
     f.hers.body = t < 0.9 ? .sit : t < 1.26 ? .stand : .run(beat(0.08, 4))
     f.hers.eyes = t > 0.3 && t < 1.2 ? .up : .open
-    if t >= 0.88 {
+    if t >= 0.88, t < 1.78 || others.isEmpty {
       f.arm = Part(out: nyx, up: her.arm)
       f.grip = .reach(her.shut ? 1 : 0)
     }
@@ -363,11 +435,22 @@ struct PipTrip {
       f.arm = Part(out: far, up: him.arm)
       f.grip = .reach(him.shut ? 1 : 0)
     }
+    for (k, o) in others.enumerated() {
+      let a = 0.88 * Double(k + (nyx == nil ? 1 : 2)), his = one(a)
+      var pose = PipPose()
+      pose.legs = t < a + 0.42 ? .tuck : .stand
+      pose.eyes = .up
+      f.others.append((Part(out: o.out, alpha: t <= a ? 0 : 1, up: his.up, left: left), pose))
+      if t >= a, t < a + 0.88 {
+        f.arm = Part(out: o.out, up: his.arm)
+        f.grip = .reach(his.shut ? 1 : 0)
+      }
+    }
     guard nyx != nil else { return }
     let her = one(0.88)
     f.nyx = Part(out: far + Self.beside, alpha: t <= 0.88 ? 0 : 1, up: her.up, left: left)
     f.hers.body = t < 1.3 ? .leap : .sit
-    if t >= 0.88 {
+    if t >= 0.88, t < 1.76 || others.isEmpty {
       f.arm = Part(out: far + Self.beside, up: her.arm)
       f.grip = .reach(her.shut ? 1 : 0)
     }

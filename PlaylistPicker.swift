@@ -4,13 +4,13 @@ import SwiftUI
 struct PlaylistButton: View {
   let uri: String
   @ObservedObject var spotify: SpotifyAccount
-  @Environment(\.accessibilityReduceMotion) var reduceMotion
+  @State private var hovered = false
+  @State private var work = RingSign.Work.none
   static func symbol(_ mark: SpotifyAccount.Mark) -> String {
     switch mark {
-    case .add: return "plus.circle"
+    // The badge says what is missing.
+    case .add, .locked, .reconnect: return "plus.circle"
     case .saved: return "checkmark.circle.fill"
-    case .locked: return "lock.circle"
-    case .reconnect: return "exclamationmark.circle"
     case .waiting: return "ellipsis.circle"
     }
   }
@@ -29,10 +29,23 @@ struct PlaylistButton: View {
       return "Already in \(places.joined(separator: " and ")). Add to another playlist"
     }
   }
+  static func need(_ mark: SpotifyAccount.Mark) -> RingSign.Need? { mark == .locked ? .lock : mark == .reconnect ? .reconnect : nil }
+  static func hint(_ mark: SpotifyAccount.Mark) -> String { mark == .locked ? "Unlock Spotify" : mark == .reconnect ? "Reconnect Spotify" : "" }
+  // macOS may ask in between, and Orbit stands still until it has its answer. The arc has to be there before.
+  private func unlock() {
+    guard work == .none else { return }
+    work = .turning
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+      spotify.unlock()
+      guard spotify.status != .locked else { return work = .none }
+      work = .opened
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { work = .none }
+    }
+  }
   func click(_ mark: SpotifyAccount.Mark) {
     switch mark {
     case .add, .saved: host.pickPlaylist()
-    case .locked: spotify.unlock()
+    case .locked: unlock()
     case .waiting: host.openSettings("Spotify playlists")
     case .reconnect:
       spotify.connect()
@@ -40,11 +53,8 @@ struct PlaylistButton: View {
     }
   }
   func color(_ mark: SpotifyAccount.Mark) -> Color {
-    switch mark {
-    case .saved: return UI.saved
-    case .locked, .reconnect: return UI.warning
-    default: return .white
-    }
+    if case .saved = mark { return UI.saved }
+    return .white
   }
   var body: some View {
     let mark = spotify.mark(uri)
@@ -58,11 +68,9 @@ struct PlaylistButton: View {
       Button {
         click(mark)
       } label: {
-        Image(systemName: Self.symbol(mark)).foregroundStyle(color(mark))
-          .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-          .frame(width: 22, height: 22).contentShape(Rectangle())
+        RingSign(symbol: Self.symbol(mark), need: Self.need(mark), work: work, hint: Self.hint(mark), color: color(mark), hovered: hovered)
       }.buttonStyle(.plain).help(label).accessibilityLabel(label)
-        .animation(.easeOut(duration: 0.25), value: Self.symbol(mark))
+        .onHover { hovered = $0 }
         .disabled(!ok).opacity(ok ? 1 : 0.4)
     }.task(id: uri) { await spotify.checkLiked(uri) }
   }
@@ -90,6 +98,9 @@ struct PlaylistPicker: View {
         }
         Spacer(minLength: 0)
         if spotify.loading { ProgressView().controlSize(.small) }
+        if let t = spotify.track, let u = AppleMusic.search(t.title, t.artist) {
+          icon("magnifyingglass", "Search for it in Apple Music") { NSWorkspace.shared.open(u) }
+        }
       }.frame(height: 32)
       content.frame(maxWidth: .infinity, maxHeight: .infinity)
     }

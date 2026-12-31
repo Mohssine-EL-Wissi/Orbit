@@ -4,6 +4,19 @@ import SwiftUI
 enum Who: String, CaseIterable {
   case corin = "Corin", rook = "Rook", pip = "Pip"
   init(_ m: Model) { self = Who(rawValue: m.str("Character")) ?? .corin }
+  // Everyone who is out. The first one brings the messages. He is always one of them.
+  static let castKey = "Cast"
+  static func cast(_ m: Model) -> [Who] {
+    let first = Who(m), others = m.str(castKey).split(separator: ",").compactMap { Who(rawValue: String($0)) }
+    return [first] + allCases.filter { $0 != first && others.contains($0) }
+  }
+  // At least one stays. Without the first one, the next one takes over.
+  static func save(_ all: [Who], _ m: Model) {
+    guard let first = all.first, all != cast(m) else { return }
+    defaults.set(first.rawValue, forKey: "Character")
+    defaults.set(allCases.filter { all.contains($0) }.map(\.rawValue).joined(separator: ","), forKey: castKey)
+    m.keyRevision += 1
+  }
   var key: String { "Name " + rawValue }
   static let panther = "Name Nyx"
   static let longest = 20

@@ -10,6 +10,21 @@ struct ClaudeStep: Identifiable, Equatable {
   var state = State.waiting
   static let most = 500
   static func short(_ s: String) -> String { oneLine(s, 120) }
+  // The checklist Claude shows in a project chat, word for word: a title, then one line for each step.
+  static let chat = "mcp__claude-code-remote__send_message"
+  static func read(_ text: String) -> (heading: String, steps: [ClaudeStep])? {
+    var lines = text.split(whereSeparator: \.isNewline).map { $0.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    guard lines.count > 1 else { return nil }
+    let heading = oneLine(lines.removeFirst(), 80), marks: [Character: State] = ["✓": .done, "✱": .now, "○": .waiting]
+    var steps = [ClaudeStep]()
+    for (n, l) in lines.prefix(most).enumerated() {
+      guard let state = marks[l.first!] else { return nil }
+      let title = short(l.dropFirst().trimmingCharacters(in: .whitespaces))
+      guard !title.isEmpty else { return nil }
+      steps.append(ClaudeStep(id: "chat \(n)", title: title, state: state))
+    }
+    return (heading, steps)
+  }
   static func state(_ s: String) -> State? {
     ["pending": .waiting, "in_progress": .now, "completed": .done][s]
   }
@@ -46,9 +61,24 @@ extension ClaudeSession {
     whole = true
   }
   // A new request starts a new list once the last one is finished.
-  mutating func turnPage() { if !steps.isEmpty && left == 0 { steps = [] } }
+  mutating func turnPage() {
+    guard !steps.isEmpty && left == 0 else { return }
+    steps = []
+    heading = ""
+  }
   // Both the task events and the results of Claude's task tools arrive. Whatever comes twice changes nothing.
   mutating func follow(_ e: ClaudeEvent) {
+    if e.name == "PostToolUse", e.tool == ClaudeStep.chat, e.agent.isEmpty {
+      guard e.input["live_status"] as? String == "update", let new = ClaudeStep.read(e.input["message"] as? String ?? "") else { return }
+      if heading != new.heading { steps = [] }
+      heading = new.heading
+      return replace(new.steps)
+    }
+    // One list for each session, so nothing is counted twice.
+    if !heading.isEmpty {
+      if left > 0 { return }
+      turnPage()
+    }
     switch e.name {
     case "TaskCreated":
       let id = e.text("task_id")
@@ -156,7 +186,7 @@ final class ClaudeLedger: ObservableObject {
   func add(_ s: ClaudeSession, now: Date = Date()) {
     guard defaults.bool(forKey: "Keep finished") else { return }
     let e = ClaudeDone(
-      at: now, name: oneLine(s.title.isEmpty ? s.project : s.title, 60), title: oneLine(s.fresh.first ?? "", 90), more: max(0, s.fresh.count - 1),
+      at: now, name: oneLine(!s.heading.isEmpty ? s.heading : s.title.isEmpty ? s.project : s.title, 60), title: oneLine(s.fresh.first ?? "", 90), more: max(0, s.fresh.count - 1),
       done: s.done, total: s.total, ai: s.ai == AITool.claude.rawValue ? nil : s.ai)
     if let old = plain.removeValue(forKey: s.id), e.title.isEmpty { entries.removeAll { $0.id == old } }
     if e.title.isEmpty { plain[s.id] = e.id }

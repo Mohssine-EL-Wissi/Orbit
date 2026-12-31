@@ -12,7 +12,7 @@ let v = FlipView(frame: NSRect(x: 0, y: 0, width: 400, height: 80)); win.content
 v.show("09:58", .large, .white); precondition(v.folds == 0 && v.layer!.sublayers!.count == 4)
 v.show("09:58", .large, .white); precondition(v.folds == 0)
 v.show("09:57", .large, .white); precondition(v.folds == 1); v.show("10:00", .large, .white); precondition(v.folds == 3)
-v.show("01:00:00", .large, .white); precondition(v.folds == 3 && v.layer!.sublayers!.count == 6 && v.intrinsicContentSize == NSSize(width: 330, height: 104) && FlipSize.medium.size("01:00:00").width < 250)
+v.show("01:00:00", .large, .white); precondition(v.folds == 3 && v.layer!.sublayers!.count == 6 && v.intrinsicContentSize == NSSize(width: 344, height: 104) && FlipSize.medium.size("01:00:00").width < 250)
 host.forceCalm = true; v.show("01:00:01", .large, .white); precondition(v.folds == 3); host.forceCalm = false
 win.orderOut(nil)
 do { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!
@@ -122,3 +122,67 @@ for (name, w) in [("narrow", UI.icons), ("default", UI.sidebar), ("wide", 220)] 
 m.expanded = false
 defaults.removePersistentDomain(forName: suite)
 print("The bar can be dragged, snaps to icons, is remembered, and every page fits beside it")
+
+// MARK: The add button and its badges
+do {
+  typealias B = PlaylistButton
+  let marks: [SpotifyAccount.Mark] = [.add, .locked, .reconnect, .waiting]
+  precondition(marks.map(B.symbol) == ["plus.circle", "plus.circle", "plus.circle", "ellipsis.circle"] && marks.map(B.need) == [nil, .lock, .reconnect, nil] && RingSign.Need.lock.badge != RingSign.Need.reconnect.badge)
+  precondition(marks.map(B.hint) == ["", "Unlock Spotify", "Reconnect Spotify", ""] && B.label("x", .locked) == "Spotify is locked. Click to unlock" && B.label("x", .reconnect) == "Reconnect Spotify")
+  let states: [(String, RingSign)] = [("plus", RingSign(symbol: "plus.circle")), ("lock", RingSign(symbol: "plus.circle", need: .lock)), ("hover", RingSign(symbol: "plus.circle", need: .lock, hint: "Unlock Spotify", hovered: true)),
+    ("turning", RingSign(symbol: "plus.circle", need: .lock, work: .turning)), ("opened", RingSign(symbol: "plus.circle", work: .opened)), ("reconnect", RingSign(symbol: "plus.circle", need: .reconnect)), ("saved", RingSign(symbol: "checkmark.circle.fill", color: UI.saved))]
+  func draw<V: View>(_ v: V, _ size: CGSize, _ scale: CGFloat) -> NSBitmapImageRep { let h = NSHostingView(rootView: v.frame(width: size.width, height: size.height).background(.black)); h.frame = NSRect(origin: .zero, size: size)
+    let w = NSWindow(contentRect: h.frame, styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = h; w.setFrameOrigin(NSPoint(x: -4000, y: -4000)); w.orderFrontRegardless(); run(0.35)
+    let i = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!; i.size = size; h.cacheDisplay(in: h.bounds, to: i); w.orderOut(nil); return i }
+  // Nothing orange in any of them.
+  for (n, s) in states where n != "saved" { let i = draw(s, CGSize(width: 30, height: 30), 4); var bright = 0
+    for x in 0..<120 { for y in 0..<120 { let c = i.colorAt(x: x, y: y)!; precondition(abs(c.redComponent - c.blueComponent) < 0.12, "\(n) has a color"); if c.redComponent > 0.6 { bright += 1 } } }; precondition(bright > 60, n) }
+  do { let i = draw(states.last!.1, CGSize(width: 30, height: 30), 4); var tick = 0; for x in 50..<70 { for y in 50..<70 { if i.colorAt(x: x, y: y)!.greenComponent < 0.4 { tick += 1 } } }; precondition(tick > 30, "the checkmark has a tick") }
+  if let d = ProcessInfo.processInfo.environment["FLIP_SHOTS"] {
+    let row = HStack(spacing: 24) { ForEach(states.indices, id: \.self) { n in states[n].1.padding(.leading, states[n].0 == "hover" ? 80 : 0) } }.font(UI.body)
+    for (n, s) in [("real", 2.0), ("big", 8.0)] { try! draw(row, CGSize(width: 420, height: 40), s).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: d + "/ring-" + n + ".png")) }
+    defaults.set("Spotify", forKey: "Player"); m.mode = "Focus"; m.resetTimer(); m.toggleTimer(); m.island = true; m.expanded = true; m.reveal = 1; m.track = "A made-up song"
+    try! draw(Root().environmentObject(m), CGSize(width: IslandOutline.windowWidth, height: 232), 2).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: d + "/ring-player.png"))
+  }
+  print("The add button keeps its ring, and its badges are white, grey and different")
+}
+
+// MARK: The red dot of a class, and the timer in the middle of the open island
+do {
+  // What really plays on this Mac stays out of it.
+  defaults.set(false, forKey: "Music enabled"); m.playing = false; host.settleMusic(0)
+  defaults.set("Spotify", forKey: "Player"); defaults.set(true, forKey: AITool.asked); defaults.set("Pip", forKey: "Character"); m.morph.end(); m.closingPlayer = false; m.art = nil; m.track = "A made-up song"
+  if host.window == nil { host.window = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false) }
+  func snap(_ size: CGSize) -> NSBitmapImageRep { let h = NSHostingView(rootView: Root().environmentObject(m).frame(width: size.width, height: size.height)); h.frame = NSRect(origin: .zero, size: size)
+    let w = NSWindow(contentRect: h.frame, styleMask: [.borderless], backing: .buffered, defer: false); w.backgroundColor = .init(white: 0.7, alpha: 1); w.contentView = h; w.setFrameOrigin(NSPoint(x: -4000, y: -4000)); w.orderFrontRegardless(); run(0.4)
+    let i = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!; i.size = size; h.cacheDisplay(in: h.bounds, to: i); w.orderOut(nil); return i }
+  // Where red is, in points from the left, in the strip beside the camera.
+  func red(_ i: NSBitmapImageRep, _ high: Int = 76) -> (ClosedRange<Double>, Int)? { var a = Double.infinity, b = -Double.infinity, n = 0
+    for x in 0..<i.pixelsWide { for y in 0..<min(high, i.pixelsHigh) { if let c = i.colorAt(x: x, y: y), c.alphaComponent > 0.8, c.redComponent > 0.8, c.greenComponent < 0.4, c.blueComponent < 0.4 { a = min(a, Double(x) / 2); b = max(b, Double(x) / 2); n += 1 } } }
+    return n == 0 ? nil : (a...b, n) }
+  let d = ProcessInfo.processInfo.environment["FLIP_SHOTS"]
+  func keep(_ i: NSBitmapImageRep, _ n: String) { if let d { try! i.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: d + "/dot-" + n + ".png")) } }
+  let notch = host.notchWidth, camera = 2 * IslandOutline.compactShoulder
+  for music in [false, true] { for timer in [0, 1499, 9000] { for sign in [nil, ClassSign(paused: false), ClassSign(paused: true)] as [ClassSign?] {
+    m.resetTimer(); m.running = false; m.mode = "Focus"; if timer > 0 { m.toggleTimer(); m.seconds = timer }
+    m.presence = music ? 1 : 0; m.recording = sign; let name = "\(music ? "music" : "quiet")-\(timer)-\(sign == nil ? "none" : sign!.paused ? "paused" : "on")"
+    // Closed: as high as the camera, and as wide as ever but for the dot.
+    m.expanded = false; m.island = false; m.reveal = 0
+    precondition(m.idleHidden == (!music && sign == nil) && host.compactWidth == notch + (music ? Host.musicWidth : 0) + (sign == nil ? 0 : Host.dotWidth) + (music || sign != nil ? camera : 0), name)
+    let shut = snap(CGSize(width: host.compactWindow, height: host.top)), dot = red(shut); keep(shut, "shut-" + name)
+    precondition((dot != nil) == (sign != nil), name)
+    if let (at, n) = dot { let edge = (host.compactWindow - host.compactWidth) / 2 + host.compactInset; precondition(at.lowerBound >= edge + 6 && at.upperBound - at.lowerBound < 9 && at.upperBound < (host.compactWindow - notch) / 2, "\(name) \(at)"); precondition(sign!.paused ? n < 170 : n > 170, "\(name) \(n)") }
+    // Open, with the timer in the middle.
+    m.expanded = true; m.reveal = 1
+    for page in ["Player", "Notes", "Timers"] { m.island = page == "Player"; m.tab = page == "Player" ? "Home" : page
+      for bar in page == "Notes" ? [CGFloat(200), UI.icons] : [m.barWidth] { m.setBar(bar)
+        let i = snap(m.island ? CGSize(width: IslandOutline.windowWidth, height: host.playerHeight) : CGSize(width: 738, height: 450)); keep(i, "\(page)-\(Int(bar))-" + name)
+        let r = red(i); precondition((r != nil) == (sign != nil), page + name); if let r { precondition(r.0.upperBound < i.size.width / 2 - notch / 2, "\(page) \(name) \(r.0)") } } } } } }
+  // No title under the timer: it is gone only where they would touch.
+  m.recording = nil; m.presence = 0; m.expanded = true; m.island = false; m.resetTimer(); m.running = false; m.setBar(200); precondition(tabs.allSatisfy { m.tab = $0; return m.titleFits })
+  m.toggleTimer(); m.seconds = 9000; m.tab = "Clipboard"; precondition(!m.titleFits); keep(snap(CGSize(width: 738, height: 450)), "title"); m.tab = "Home"; precondition(m.titleFits)
+  m.setBar(UI.icons); for t in tabs { m.tab = t; precondition(m.titleFits, t) }; m.setBar(200); m.tab = "Notes"
+  m.recording = nil; m.resetTimer(); m.running = false; m.presence = 0; m.expanded = false; m.island = false
+  print("A class is a red dot at the left, a ring when paused, inside the island in every state")
+}
+defaults.removePersistentDomain(forName: suite)

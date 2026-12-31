@@ -66,6 +66,12 @@ struct MusicIsland: View {
           host.openHome()
         }
         Spacer()
+        if m.str("Player") == "Spotify" && ready {
+          PlaylistButton(uri: m.trackURI, spotify: spotify)
+        }
+        if m.str("Player") == "Music" && ready { AppleMusicButton(music: m.appleMusic) }
+      }.frame(height: 22).overlay {
+        // In the middle, right under the camera.
         if m.running || m.paused {
           Button {
             m.choose("Timers")
@@ -73,10 +79,7 @@ struct MusicIsland: View {
           } label: { FlipClock(seconds: m.seconds, color: m.timerTint).opacity(m.running ? 1 : 0.4) }
             .buttonStyle(Press(.label)).help("Open Timers").accessibilityLabel("Timer, " + formatTime(m.seconds))
         }
-        if m.str("Player") == "Spotify" && ready {
-          PlaylistButton(uri: m.trackURI, spotify: spotify)
-        }
-      }.frame(height: 22)
+      }
       HStack(spacing: 20) {
         Group {
           if let image = m.art {

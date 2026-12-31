@@ -3,9 +3,18 @@ import SwiftUI
 
 extension Model {
   var liveMusic: Bool { playing && flag("Music enabled") && flag("Live music") }
-  var idleHidden: Bool { !expanded && !compactMusic && !islandTimer && flag("Hide idle") }
+  var idleHidden: Bool { !expanded && !compactMusic && !islandTimer && recording == nil && flag("Hide idle") }
+  // The closed island has something to show.
+  var notchBusy: Bool { compactMusic || islandTimer || recording != nil }
 }
 
+// A cover at the size it is shown. Spotify sends 640 pixels, and 110 points is the most Orbit needs.
+func cover(_ data: Data) -> NSImage? {
+  guard let s = CGImageSourceCreateWithData(data as CFData, nil),
+    let i = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 330] as CFDictionary)
+  else { return NSImage(data: data) }
+  return NSImage(cgImage: i, size: .zero)
+}
 // Prefer the saturated colors in the cover so black borders don't mute the bars.
 func coverColor(_ image: NSImage) -> Color {
   guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -54,6 +63,7 @@ struct CompactNotch: View {
   }
   var body: some View {
     HStack(spacing: 0) {
+      if let r = m.recording { ClassDot(sign: r).padding(.trailing, 6) }
       if m.compactMusic {
         Group {
           if let art = m.art ?? (m.playing ? nil : m.shownArt?.image) {

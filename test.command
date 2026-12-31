@@ -18,10 +18,13 @@ suite() {
 export ORBIT_HOOK="$PWD/Build.noindex/Orbit.app/Contents/Helpers/orbit-hook"
 export ORBIT_CHECKLIST_TOOL="$PWD/orbit-checklist"
 jobs=()
-for name in Layout Spotify Look Claude Home Pip Nyx Messages Camp Google Flip AI Hands Cinema Tray; do
+for name in Layout Spotify Claude Pip Nyx Messages Camp Google Flip AI Hands Cinema Tray Ask Plan Class Apple Together; do
   suite $name local.Orbit${${name/Layout/Smoke}}Test &
   jobs+=$!
 done
 result=0
 for j in $jobs; do wait $j || result=1; done
+# These measure how smoothly the island and Home move, so nothing else runs beside them.
+(suite Look local.OrbitLookTest) || result=1
+(suite Home local.OrbitHomeTest) || result=1
 exit $result

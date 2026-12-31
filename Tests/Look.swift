@@ -119,6 +119,21 @@ art.lockFocus()
 NSColor.orange.setFill()
 NSRect(x: 0, y: 0, width: 32, height: 32).fill()
 art.unlockFocus()
+do {
+  // A big cover is kept at the size it is shown, whatever its shape. Anything else is no cover.
+  func file(_ w: Int, _ h: Int) -> Data { NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!.representation(using: .png, properties: [:])! }
+  precondition(cover(file(640, 640))!.size == NSSize(width: 330, height: 330) && cover(file(640, 320))!.size == NSSize(width: 330, height: 165) && cover(file(64, 64))!.size.width == 64 && cover(Data([1, 2])) == nil)
+}
+do {
+  // An open island follows the pointer, but not behind a locked screen.
+  func pass(_ s: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: s)) }
+  let was = m.expanded; m.expanded = true; host.waitingForExit = false; host.away = -100000
+  host.attend(); pass(0.2); precondition(host.attending != nil)
+  host.pip.locked = true; pass(0.3); precondition(host.attending == nil); host.pulse(); precondition(host.attending == nil)
+  host.pip.locked = false; host.pulse(); precondition(host.attending != nil); pass(0.1)
+  host.away = 0; m.expanded = was; pass(1.2)
+  print("Nothing follows the pointer while the screen is locked")
+}
 m.art = art
 m.track = "One"
 m.playing = false

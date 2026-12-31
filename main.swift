@@ -59,6 +59,7 @@ class Host: NSObject, NSApplicationDelegate {
     let view = NSHostingView(rootView: Root().environmentObject(m))
     view.sizingOptions = []
     window.contentView = view
+    window.registerForDraggedTypes(Panel.taken)
     status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     status.isVisible = m.flag("Menu bar")
     status.button?.image = NSImage(
@@ -116,6 +117,8 @@ class Host: NSObject, NSApplicationDelegate {
     m.claude.ledger.open()
     m.claude.listen()
     m.claude.checklist.open()
+    m.classes.open()
+    m.openTray()
     Who.moveIn()
     Night.moveIn()
     watch()
@@ -128,6 +131,7 @@ class Host: NSObject, NSApplicationDelegate {
   }
   func applicationWillTerminate(_ notification: Notification) {
     corner.stop()
+    m.classes.stop()
     m.claude.stop()
   }
   // One step back: the request, then the playlist list, then the window.
@@ -286,7 +290,8 @@ class Host: NSObject, NSApplicationDelegate {
       (m.flag("Hide without notch") && s.safeAreaInsets.top == 0)
       || (m.flag("Hide mirrored") && CGDisplayIsInMirrorSet(CGMainDisplayID()) != 0)
       || (m.flag("Hide fullscreen") && s.visibleFrame.maxY == f.maxY)
-    if hidden && !m.expanded {
+    // While a class is recorded, its red dot has to be seen.
+    if hidden && !m.expanded && m.recording == nil {
       window.orderOut(nil)
       return
     }
@@ -328,7 +333,7 @@ class Host: NSObject, NSApplicationDelegate {
     m.$expanded.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] on in
       self?.attend()
       self?.clock.tick()
-      if on { self?.pulse() }
+      if on { self?.pulse() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if self?.m.expanded == false { self?.lighten() } } }
     }.store(in: &watching)
     m.$running.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] _ in
       self?.layout()
@@ -365,7 +370,17 @@ class Host: NSObject, NSApplicationDelegate {
     }, nil)?.takeRetainedValue() {
       CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     }
+    pressure.setEventHandler { [weak self] in self?.lighten() }
+    pressure.resume()
     power()
+  }
+  // The Mac runs short of memory.
+  private let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+  // Gives back what can be made again, and the room that closed pages left behind.
+  func lighten() {
+    FlipArt.forget()
+    pip.strip.forget()
+    malloc_zone_pressure_relief(nil, 0)
   }
   // Whether to do less, looked up again whenever the power or the setting changes.
   private(set) var saving = false
@@ -419,19 +434,19 @@ class Host: NSObject, NSApplicationDelegate {
     attending?.invalidate()
     let t = Timer(timeInterval: step, repeats: true) { [weak self] _ in
       guard let self else { return }
+      // Behind a lock or a dark display there is no pointer to follow. pulse() goes on afterwards.
+      if self.pip.dark { return self.rest() }
       self.poll(Int((step * 1000).rounded()))
       let now = ProcessInfo.processInfo.systemUptime, p = NSEvent.mouseLocation
       if p != self.rested.at { self.rested = (p, now) }
-      // Home needs no close look, unless something in it is being dragged.
-      let calm = self.m.expanded && !self.m.island && self.motion == nil && !self.holding || self.pip.hands.over && self.still
+      // Home needs no close look, unless something in it is being dragged. Nor does the island while the pointer rests.
+      let calm = self.m.expanded && (!self.m.island || self.still) && self.motion == nil && !self.holding || self.pip.hands.over && self.still
       if self.m.expanded || self.motion != nil || self.pip.hands.over || self.pip.hands.busy || self.close && now - self.rested.since < 2 {
         self.idleSince = nil
         let wanted = calm ? 0.1 : 0.025
         if wanted != step { self.follow(every: wanted) }
       } else if let since = self.idleSince, now - since > 0.5 {
-        self.attending?.invalidate()
-        self.attending = nil
-        self.listen()
+        self.rest()
       } else if self.idleSince == nil {
         self.idleSince = now
       }
@@ -440,11 +455,17 @@ class Host: NSObject, NSApplicationDelegate {
     attending = t
     RunLoop.main.add(t, forMode: .common)
   }
+  private func rest() {
+    attending?.invalidate()
+    attending = nil
+    listen()
+  }
   private var rested = (at: NSPoint.zero, since: 0.0)
   var still: Bool { ProcessInfo.processInfo.systemUptime - rested.since > 2 }
   // The clock, timers, what is due and the clipboard, which macOS doesn't announce.
   func pulse() {
     beat?.invalidate()
+    if m.expanded, !pip.dark { attend() }
     m.tick()
     m.checkDue()
     m.keepCalendars()

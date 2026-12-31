@@ -190,22 +190,24 @@ precondition(line.values == [0, 3, 3, 9, 10] && line.times.first == 0 && line.ti
 precondition(Cut.line([5, 5, 5, 5]).values == [5, 5])
 let steps = Cut.steps([1, 1, 2, 2, 3])
 precondition(steps.values == [1, 2] && steps.times == [0, 0.5, 1])
-let sheet = Sheet()
 let cells = Set([Cell.door(4, 1, true), .fire(.flame, 0), .fire(.embers, 1), .grub(.trip(1), false), .hold(1, true), .reach(1), .dust(1), .comet(false), .nyx(NyxPose(), true), .toy(.stick(2), true), .toy(.string(1), false), .left(.guitar, true), .left(.pot, false), .left(.skewer, false)] + pictures.prefix(80).map { .he(.corin, $0, false) })
-sheet.add(cells); sheet.add(cells)
-precondition(sheet.uploads == 1 && sheet.places.count == cells.count && Set(cells.map { NSStringFromRect(sheet.rect($0)) }).count == cells.count)
 for c in cells {
-  let r = sheet.rect(c)
-  let crop = sheet.image!.cropping(to: CGRect(x: (r.minX * CGFloat(sheet.image!.width)).rounded(), y: ((1 - r.maxY) * CGFloat(sheet.image!.height)).rounded(), width: 48, height: 40))!
-  let bitmap = NSBitmapImageRep(cgImage: crop), d = c.drawing
+  let bitmap = NSBitmapImageRep(cgImage: c.picture), d = c.drawing
   var used = 0
+  precondition(bitmap.pixelsWide == Cell.width && bitmap.pixelsHigh == Cell.height)
   for y in 0..<40 { for x in 0..<48 where bitmap.colorAt(x: x, y: y)!.alphaComponent > 0.5 { used += 1 } }
   precondition(used == d.dots.compactMap { $0 }.count, "\(c)")
 }
-// Too many pictures for one sheet: it starts over with the ones in use.
-let crowd = Set((0..<Sheet.columns * Sheet.rows).map { n in Cell.he(.pip, { var p = PipPose(); p.lift = n; return p }(), false) })
-_ = crowd
-print("Movement is a few keyframes, and every picture is uploaded once")
+// A film keeps only the pictures it needs, and goes on after they were given back.
+do {
+  let reel = StripKeeper()
+  func film(_ from: Int) -> [Moment] { (0..<100).map { n in var p = PipPose(), m = Moment(); p.lift = from + n; m[.he] = Shot(cell: .he(.pip, p, false), x: 300); return m } }
+  func play(_ n: Int) { reel.play(film(n), step: 0.04, ago: 0, size: 1, screen: NSScreen.screens[0], top: 32) }
+  for n in 0..<8 { play(n * 100); precondition((100...StripKeeper.most + 100).contains(reel.pictures.count), "\(reel.pictures.count)") }
+  reel.forget(); precondition(reel.pictures.isEmpty); play(0); precondition(reel.pictures.count == 100)
+  reel.hide(); precondition(reel.pictures.isEmpty)
+}
+print("Movement is a few keyframes, and every pose is one small picture")
 
 // MARK: The night sky
 do {

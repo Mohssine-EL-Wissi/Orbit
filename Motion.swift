@@ -94,8 +94,9 @@ extension Host {
     top + (m.claude.current != nil ? RequestCard.height : m.picking ? PlaylistPicker.height : 200)
   }
   // Opens for a waiting Claude request and closes again once nothing is waiting.
-  func showRequests() {
+  func showRequests(island only: Bool = false) {
     if m.claude.current != nil {
+      if !only, !m.expanded, pip.ask() { return }
       // Home shows it on top of itself.
       if m.expanded && !m.island { return }
       if m.island {
@@ -105,6 +106,8 @@ extension Host {
         // Never takes the keyboard from the app in front.
         show(true, false, island: true)
       }
+    } else if pip.asking {
+      pip.answered()
     } else if openedForRequest {
       openedForRequest = false
       if m.island { show(false) }
@@ -160,6 +163,7 @@ extension Host {
       if done {
         timer.invalidate()
         self.motion = nil
+        DispatchQueue.main.async { host.clock.tick() }
         self.m.closingPlayer = false
         self.m.reveal = 1
         self.layout()
@@ -209,6 +213,7 @@ extension Host {
       if done {
         timer.invalidate()
         self.motion = nil
+        DispatchQueue.main.async { host.clock.tick() }
         morph.end()
         self.layout()
       }
@@ -244,7 +249,7 @@ extension Host {
       graceUntil = .distantPast
       greeted()
       away = 0
-      guard !waitingForExit else { return }
+      guard !waitingForExit, !m.dropping else { return }
       hover += dt
       if !m.expanded && m.flag("Hover") && hover >= m.num("Hover delay") { openIsland(false) }
     } else {

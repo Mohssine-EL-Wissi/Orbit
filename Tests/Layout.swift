@@ -65,8 +65,8 @@ print("Music, pause, idle, timer and bar animation checks passed")
 m.running = false
 m.expanded = true
 m.island = true
-m.track = "Paper Boats"
-m.artist = "Example Artist"
+m.track = "Japanese Denim"
+m.artist = "Daniel Caesar"
 m.playing = true
 m.updateProgress(["", "", "", "", "Sample Album", "591000", "559.0"], player: "Spotify")
 precondition(m.duration == 591 && m.elapsed(at: m.sampleTime.addingTimeInterval(1)) == 560)

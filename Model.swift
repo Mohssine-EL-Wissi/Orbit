@@ -24,6 +24,8 @@ func formatTime(_ seconds: Int) -> String {
 struct Item: Identifiable, Codable, Equatable {
   var id = UUID(), kind = "", title = "", body = "", group = "", done = false, date = Date(),
     amount = 0
+  // The last day of a repeating reminder. Items saved before there was one have none.
+  var ends: Date?
 }
 func draft(_ item: Item, minutes: Int) -> URL {
   var u = URLComponents(string: "https://calendar.google.com/calendar/render")!
@@ -82,6 +84,8 @@ class Model: ObservableObject {
   // Why a file in the tray can't be used, and the files themselves. See Tray.swift.
   @Published var lost = [URL: String]()
   var marks = [URL: NSURL]()
+  // Something that can be kept is held over the island.
+  @Published var dropping = false
   @Published var day = Date()
   // What the calendar screen shows: one day, or the whole month around it.
   @Published var calendarMode = "Week" { didSet { defaults.set(calendarMode, forKey: "Calendar view") } }
@@ -124,9 +128,12 @@ class Model: ObservableObject {
   // The last cover, so the closed island keeps it while it closes.
   var shownArt: (image: NSImage, color: Color)?
   @Published var playing = false
+  // A class is being recorded.
+  @Published var recording: ClassSign?
+  let classes = ClassBook()
+  let appleMusic = AppleMusic()
   @Published var battery = ""
   @Published var traffic = ""
-  @Published var temperature = ""
   @Published var keyRevision = 0
   var timerTint: Color {
     chosenColor(
@@ -156,7 +163,7 @@ class Model: ObservableObject {
       "Live music": true, "Wave": true, "Art": true, "Water day": "",
       "Clock color": "White",
       "Stopwatch color": "White", "Countdown color": "Orange", "Focus color": "White",
-      "Pip": true, "Character": "Corin", "Nyx": true, "Peek": true, "Night sky": true, "Hide in video": true, "Corner taps": true, "OffCharacter": true, "Strip timer": true, "Window clock": true, "Clock page": true, "Pick up": true, "Save battery": "Automatic", "AI": "Claude", "Sidebar width": 148, "Keep finished": true, "Camp from": 1200, "Sleep from": 1380, "Wake at": 420, "Pip size": "Small", "Pip energy": "Normal",
+      "Pip": true, "Character": "Corin", "Cast": "", "Nyx": true, "Peek": true, "Night sky": true, "Hide in video": true, "Corner taps": true, "OffCharacter": true, "Strip timer": true, "Window clock": true, "Clock page": true, "Pick up": true, "Save battery": "Automatic", "AI": "Claude", "Sidebar width": 148, "Keep finished": true, "Camp from": 1200, "Sleep from": 1380, "Wake at": 420, "Pip size": "Small", "Pip energy": "Normal",
       "Right edge": "Default", "Display": "Main", "Shortcut modifiers": "⌥⌘",
     ])
     // Mint was the default for these. Other saved colors were chosen on purpose and stay.

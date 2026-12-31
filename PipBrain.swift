@@ -26,12 +26,15 @@ struct PipWorld: Equatable {
   var night = Night.day
   // Where Nyx rests, if she is close by.
   var pal: CGFloat?
+  // Where the others are, and where a panther is that isn't his. See Together.swift.
+  var taken = [Span]()
+  var pet: Span?
 
   // Free stretches that are at least this wide.
   func gaps(_ need: CGFloat) -> [Span] {
     var free = [CGFloat]()
     var at = strip.lowerBound
-    for b in ((items ?? []) + [solid]).sorted(by: { $0.lowerBound < $1.lowerBound }) {
+    for b in ((items ?? []) + taken + (pet.map { [$0] } ?? []) + [solid]).sorted(by: { $0.lowerBound < $1.lowerBound }) {
       if b.lowerBound > at { free += [at, min(b.lowerBound, strip.upperBound)] }
       at = max(at, b.upperBound)
     }
@@ -56,12 +59,13 @@ struct PipBrain {
     case gripped, held, startle, sulk, seek
     // Plays with his panther.
     case romp
+    // Several are out: something two of them do, a walk to a friend, and at the fire a song or a bowl of soup.
+    case meet, visit, listen, sup
   }
   static let emotes: Set<Act> = [
     .sit, .wave, .yawn, .sleep, .jump, .look, .swing, .dance, .against, .polish, .warm, .nod, .stretch,
     .peek, .knock, .prop, .boot, .wrap, .hair, .pet, .camp, .toast, .poke, .gaze, .guitar, .cook, .grill, .romp,
   ]
-  static let camping: Set<Act> = [.light, .camp, .toast, .poke, .gaze, .guitar, .cook, .grill, .lay, .tidy, .unroll, .bag, .rise, .wake, .pack]
   // Where he sits, and on which side of him the fire is.
   struct Camp: Equatable {
     var seat: CGFloat
@@ -72,6 +76,9 @@ struct PipBrain {
     var age = 0.0
     // False where only he fits.
     var fire = true
+    // A seat at somebody else's fire, and whether it is right at it.
+    var guest = false
+    var near = true
     // What he put down for a message, and how far he was with it.
     var paused: Paused?
     // When he last ate and last played, by its age, so neither comes again too soon.
@@ -162,6 +169,61 @@ struct PipBrain {
   var heavy = true
   // Nyx is with him, so doors stay open a little longer.
   var pal = false
+  // MARK: Several
+  // Not the only one, and not the one who brings messages.
+  var party = false
+  var guest = false
+  // His seat for the evening, the nearest other one, and what is worth looking at.
+  var seat: Camp?
+  var friend: CGFloat?
+  var attend: CGFloat?
+  // It can't wait.
+  var urgent = false
+  // Somebody else plays the guitar, or serves the soup.
+  var tune = false
+  var feast = false
+  // Somebody is at the door, or stands behind it.
+  var barred = false
+  // Switched off: he waves and goes.
+  var farewell = false
+  private var staged = PipPose()
+  private var stuck = 0
+  private static let free: Set<Act> = [.idle, .look, .sit, .wave, .nod, .warm, .polish, .stare, .watch, .prop, .swing, .stretch]
+  // Has time for a friend.
+  var open: Bool { Self.free.contains(act) && camp == nil && !errand && lost == nil && plan == nil && !farewell }
+  mutating func meet(_ seconds: Double) {
+    plan = nil
+    start(.meet, seconds)
+  }
+  mutating func stage(_ at: CGFloat, left side: Bool, _ pose: PipPose) {
+    x = at
+    left = side
+    staged = pose
+  }
+  // Comes in at the nearest free place to a friend.
+  mutating func arrive(near at: CGFloat?) {
+    forget()
+    if let at { x = at }
+    start(.gone, 0.4)
+  }
+  // Out of sight for now.
+  mutating func slip() {
+    forget()
+    start(.fadeOut, 0.25)
+  }
+  mutating func bye() {
+    farewell = true
+    forget()
+    start(.wave, 1.1)
+  }
+  // Somebody else has the fire now.
+  mutating func leaveFire() {
+    guard camp != nil else { return }
+    camp = nil
+    cooked = false
+    carrying = false
+    start(.idle, 0.5)
+  }
   private var hold: Double { pal ? 0.6 : 0 }
   // It is she who announces a message this time.
   private(set) var roars = false
@@ -320,6 +382,7 @@ struct PipBrain {
       return
     default: break
     }
+    if farewell, act != .wave || t >= length { return start(.fadeOut, 0.35) }
 
     // Through the door. If the island opens or items appear meanwhile, he is out of there.
     if Self.within.contains(act) && w.closed && !showing { return pass(w, places) }
@@ -360,6 +423,8 @@ struct PipBrain {
       if w.night != .evening { return tidy(act == .cook, w) }
     }
     // Icons are about to come, or there is less room now.
+    if act == .meet, w.calm || w.pointer || showing { return rest(w) }
+    if party, !w.calm, along(here) { return }
     if act == .romp, let r = romp, w.calm || w.pointer || showing || !w.closed || !fits(r, here, w) { return rest(w) }
     if act == .bag, w.night != .sleep { return start(w.night == .day && !w.calm ? .wake : .rise, w.night == .day ? 2.6 : 0.9) }
     // Always between items, as on the desktop: move once to a much larger gap on this side.
@@ -513,6 +578,7 @@ struct PipBrain {
     case .light:
       carrying = false
       guard let s = spot, abs(s.seat - here) < 2 else { return rest(w) }
+      if s.guest { return sit(s, w) }
       if !s.fire { return settle(s) }
       camp = s
       left = s.left
@@ -526,7 +592,7 @@ struct PipBrain {
       left = before
       start(.against, between(6, 16))
     case .knock:
-      guard w.closed, w.items == nil else { return start(.stare, 1.5) }
+      guard w.closed, w.items == nil, !barred else { return start(.stare, 1.5) }
       left = !before
       doorLeft = before
       start(.knock, 1.3)
@@ -691,14 +757,18 @@ struct PipBrain {
     return true
   }
   // MARK: Playing
-  private func fits(_ r: Romp, _ here: CGFloat, _ w: PipWorld) -> Bool {
+  private func fits(_ r: Romp, _ here: CGFloat, _ given: PipWorld) -> Bool {
+    var w = given
+    w.pet = nil
     let s = width / 14, half = NyxBrain.wide * s / 2, (hers, his) = r.reach
     let a = here - CGFloat(r.right ? his : hers) * s, b = here + CGFloat(r.right ? hers : his) * s
     return w.gaps(width).contains { $0.lowerBound <= min(a - half, here - width / 2) + 0.01 && max(b + half, here + width / 2) <= $0.upperBound + 0.01 }
   }
   // What they could play here, if she is beside him and there is room.
-  private func game(_ w: PipWorld) -> Romp? {
-    guard pal, !w.calm, !w.pointer, w.closed, w.items == nil, !errand, lost == nil, let here = x, let p = w.pal,
+  private func game(_ given: PipWorld) -> Romp? {
+    var w = given
+    w.pet = nil
+    guard pal || guest, !w.calm, !w.pointer, w.closed, w.items == nil, !errand, lost == nil, let here = x, let p = w.pal,
       let gap = w.gaps(width).first(where: { $0.contains(here) })
     else { return nil }
     let s = width / 14, right = p > here, at = Double(abs(p - here) / s), half = NyxBrain.wide / 2
@@ -742,6 +812,7 @@ struct PipBrain {
   }
   // The best place for a camp close to this point. Without room for a fire, at least the bag.
   private func site(_ w: PipWorld, _ mine: PipWorld.Span, near x: CGFloat) -> Camp? {
+    if party, let seat { return fits(seat, mine, fire: seat.fire) ? seat : nil }
     let s = width / 14, r = room(mine)
     for fire in [true, false] {
       for side in [left, !left] {
@@ -770,7 +841,7 @@ struct PipBrain {
       camp = nil
       rest(w)
     } else {
-      hurry = true
+      hurry = !party
       start(.pack, 0.6)
     }
     return true
@@ -782,6 +853,18 @@ struct PipBrain {
       if w.calm { camp = nil; return false }
       start(.pack, 2.4)
       return true
+    }
+    // Another seat is his now.
+    if guest, let c = camp, let seat, abs(c.seat - seat.seat) > 1 || c.left != seat.left { camp = nil }
+    if party, camp == nil {
+      if let seat { return join(seat, w, mine, here) }
+      if guest {
+        // No room at the fire. He rests where he is.
+        guard w.night == .sleep else { return false }
+        let own = Camp(seat: here, left: left, lit: true, fire: false, guest: true)
+        !w.calm && fits(own, mine, fire: false) ? settle(own) : start(.sleep, between(10, 25))
+        return true
+      }
     }
     guard var c = camp else {
       guard let site = site(w, mine, near: here) else {
@@ -818,7 +901,7 @@ struct PipBrain {
     }
     left = c.left
     // There is room for the fire again, or it was never lit.
-    if !c.fire, !w.calm {
+    if !c.fire, !w.calm, !guest {
       c.fire = true
       if fits(c, mine, fire: true) {
         c.lit = false
@@ -862,6 +945,11 @@ struct PipBrain {
     if !w.calm, c.fire, c.age - c.ate > 150 { options += [(.cook, 1.3), (.grill, 1.1)] }
     let game = rested > 60 ? game(w) : nil
     if game != nil { options.append((.romp, 2.4)) }
+    if guest {
+      // The cooking is up to whose fire it is.
+      options = options.filter { ![.poke, .cook, .grill].contains($0.0) && (c.near || $0.0 != .toast) && !(demo && $0.0 == .guitar) }
+    }
+    if party { options = options.filter { $0.0 != .walk && !(tune && $0.0 == .guitar) } }
     options = options.filter { $0.0 != last && (c.fire || $0.0 != .grill) }
     var r = random() * options.reduce(0) { $0 + $1.1 }
     switch options.first(where: { r -= $0.1; return r < 0 })?.0 ?? .camp {
@@ -892,6 +980,87 @@ struct PipBrain {
     camp = c
     left = c.left
     start(.unroll, 1.5)
+  }
+  // Sits down at somebody else's fire.
+  private mutating func sit(_ s: Camp, _ w: PipWorld) {
+    camp = s
+    // Exactly there, so the next one finds his room.
+    x = s.seat
+    left = s.left
+    w.night == .sleep ? start(w.calm ? .bag : .unroll, w.calm ? .infinity : 1.5) : start(.camp, w.calm ? between(20, 40) : between(3, 8))
+  }
+  // On the way to his seat. Everyone goes to the next free place until the way is clear.
+  private mutating func join(_ s: Camp, _ w: PipWorld, _ mine: PipWorld.Span, _ here: CGFloat) -> Bool {
+    let clear = fits(s, mine, fire: s.fire), there = places(w).contains { $0.lowerBound - 0.01 <= s.seat && s.seat <= $0.upperBound + 0.01 }
+    func fade() {
+      stuck = 0
+      moved = true
+      aim = s.seat
+      start(.fadeOut, 0.25)
+    }
+    if clear, abs(here - s.seat) < (w.calm ? 1 : 2) {
+      stuck = 0
+      if s.guest { sit(s, w) } else if w.calm {
+        camp = s
+        camp?.lit = true
+        left = s.left
+        start(w.night == .sleep ? .bag : .camp, w.night == .sleep ? .infinity : between(20, 40))
+      } else {
+        start(.gather, 2.2)
+      }
+      return true
+    }
+    if w.calm {
+      there ? fade() : start(.idle, 4)
+      return true
+    }
+    if clear {
+      stuck = 0
+      if !s.guest { start(.gather, 2.2) } else {
+        spot = s
+        plan = .light
+        head(s.seat, .walk)
+      }
+      return true
+    }
+    stuck += 1
+    if stuck > 7, there {
+      fade()
+      return true
+    }
+    let to = min(mine.upperBound, max(mine.lowerBound, s.seat))
+    if abs(to - here) > 3 {
+      plan = .stare
+      head(to, .walk)
+    } else {
+      left = s.seat < here
+      start(.look, between(0.7, 1.2))
+    }
+    return true
+  }
+  // What the others are doing. True when it changes what he does.
+  private mutating func along(_ here: CGFloat) -> Bool {
+    if camp != nil {
+      if guest, act == .bag, let seat, let c = camp, abs(c.seat - seat.seat) > 1 {
+        start(.rise, 0.9)
+        return true
+      }
+      guard [.camp, .toast, .gaze, .nod].contains(act) else { return false }
+      if feast, guest {
+        start(.sup, between(5, 8))
+        return true
+      }
+      if tune, act != .nod, t > 0.6 {
+        start(random() < 0.8 ? .listen : .nod, between(4, 10))
+        return true
+      }
+      return false
+    }
+    guard let a = attend, abs(a - here) > 4, urgent ? open && act != .watch : act == .idle && watched > 9 else { return false }
+    watched = 0
+    left = a < here
+    start(.watch, between(2, 4))
+    return true
   }
   private var aim: CGFloat?
   private func size(_ s: PipWorld.Span) -> CGFloat { s.upperBound - s.lowerBound }
@@ -930,12 +1099,14 @@ struct PipBrain {
       options += [(.prop, 0.9), (.boot, 0.5), (.wrap, 0.5), (.hair, 0.6)]
       if let p = w.pal, abs(p - here) < 21 * width / 14, abs(p - here) > 14 * width / 14 { options.append((.pet, 1.2)) }
     }
+    if guest { options = options.filter { $0.0 != .pet } }
+    if party, !w.calm, !w.pointer, w.items == nil, let friend, (30...420).contains(abs(friend - here) * 14 / width) { options.append((.visit, 2.2 * energy)) }
     let game = rested > 45 ? game(w) : nil
     if game != nil { options.append((.romp, 2.2)) }
     // Close to the closed island he may knock.
     plan = nil
     let edge = self.edge(w, mine)
-    if !w.calm, !w.pointer, w.closed, w.items == nil, let edge, size(mine) > 60 {
+    if !w.calm, !w.pointer, w.closed, w.items == nil, !barred, let edge, size(mine) > 60 {
       options.append((.knock, abs(edge - here) < 160 ? 1.6 : 0.4))
     }
     if w.calm { options = [(.look, 1), (.sit, 1), (.wave, 0.6), (.yawn, 0.4)] }
@@ -970,6 +1141,11 @@ struct PipBrain {
         return begin(.knock, w)
       }
       head(to, .walk)
+    case .visit:
+      last = .idle
+      let to = min(mine.upperBound, max(mine.lowerBound, friend! + (here > friend! ? 24 : -24) * width / 14))
+      if abs(to - here) < 3 { return start(.look, between(1, 2)) }
+      head(to, abs(to - here) > 120 && random() < 0.6 ? .run : .walk)
     case .romp: play(game!)
     case .polish: start(.polish, between(2, 4))
     case .warm: start(.warm, between(2, 4))
@@ -1180,7 +1356,19 @@ struct PipBrain {
       p.eyes = .closed
     case .seek: p.eyes = .up
     case .romp: if let romp { p = romp.frame(t).he }
-    case .held: break
+    case .held, .visit: break
+    case .meet: p = staged
+    case .listen:
+      p.legs = .sit
+      p.sink = beat(0.44, 2)
+      p.lean = [0, 0, 1, 1][beat(0.44, 4)]
+      p.eyes = beat(2.2, 3) == 1 ? .open : .closed
+    case .sup:
+      p.legs = .sit
+      p.hand = .busy
+      p.lantern = .away
+      p.meal = .eat(beat(0.7, 2))
+      p.eyes = beat(0.7, 2) == 0 ? .closed : .open
     case .lay, .tidy:
       p.legs = .kneel
       p.lantern = .away

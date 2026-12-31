@@ -10,6 +10,7 @@
 <key>LSUIElement</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Show events and schedule tasks on your chosen calendar, including Google calendars synced to this Mac.</string>
 <key>NSRemindersFullAccessUsageDescription</key><string>Show and complete reminders in Orbit.</string>
+<key>NSMicrophoneUsageDescription</key><string>Record a class when you press Record class.</string>
 <key>NSCameraUsageDescription</key><string>Preview your camera as a mirror.</string>
 <key>NSAppleEventsUsageDescription</key><string>Display and control playback from the player you choose.</string>
 </dict></plist>

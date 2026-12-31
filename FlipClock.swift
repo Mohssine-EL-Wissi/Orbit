@@ -1,7 +1,7 @@
 import SwiftUI
 
-// A flip clock, drawn for Orbit: square tiles with two condensed digits each, one for the hours, one
-// for the minutes and one for the seconds. Core Animation folds them, so a second costs one hand-over.
+// A flip clock, drawn for Orbit: flat square tiles with two narrow digits each, one for the
+// hours, one for the minutes and one for the seconds, and a line across the middle. Core Animation folds them, so a second costs one hand-over.
 
 // Hours only where they are needed, or always.
 func flipText(_ seconds: Int, hours: Bool = false) -> String {
@@ -20,10 +20,10 @@ struct FlipSize: Hashable {
   var tile: CGFloat
   static let large = FlipSize(tile: 104)
   // Where the page is narrow.
-  static let medium = FlipSize(tile: 78)
+  static let medium = FlipSize(tile: 74)
   static let small = FlipSize(tile: 20)
-  var gap: CGFloat { max(2, (tile * 0.09).rounded()) }
-  var corner: CGFloat { tile * 0.13 }
+  var gap: CGFloat { max(2, (tile * 0.15).rounded()) }
+  var corner: CGFloat { tile * 0.11 }
   func size(_ text: String) -> CGSize {
     let n = CGFloat(text.split(separator: ":").count)
     return CGSize(width: tile * n + gap * max(0, n - 1), height: tile)
@@ -39,6 +39,15 @@ enum FlipArt {
     let color: NSColor
   }
   private static var cards = [Key: CGImage]()
+  static func forget() { cards = [:] }
+  // Against one side of the tile.
+  static let digits: CGFloat = 0.71, kern: CGFloat = 0.012, split: CGFloat = 0.025
+  static let panel: CGFloat = 0.094
+  // macOS's own narrow DIN, whose digits are all equally wide, with capitals this tall.
+  static func face(_ tall: CGFloat) -> NSFont {
+    let f = NSFont(name: "DINCondensed-Bold", size: 100) ?? NSFont.systemFont(ofSize: 100, weight: .bold, width: .condensed)
+    return NSFont(descriptor: f.fontDescriptor, size: 100 * tall / f.capHeight) ?? f
+  }
   static func card(_ text: String, _ size: FlipSize, _ scale: CGFloat, _ color: NSColor) -> CGImage {
     let key = Key(text: text, size: size, scale: scale, color: color)
     if let c = cards[key] { return c }
@@ -51,38 +60,21 @@ enum FlipArt {
     let box = CGRect(origin: .zero, size: CGSize(width: side, height: side))
     ctx.addPath(CGPath(roundedRect: box, cornerWidth: size.corner, cornerHeight: size.corner, transform: nil))
     ctx.clip()
-    // Each half is lit a little from above.
-    func grey(_ v: CGFloat) -> CGColor { CGColor(srgbRed: v, green: v, blue: v * 1.03, alpha: 1) }
-    for (low, tones) in [(side / 2, [grey(0.17), grey(0.145)]), (0, [grey(0.19), grey(0.15)])] {
-      ctx.saveGState()
-      ctx.clip(to: CGRect(x: 0, y: low, width: side, height: side / 2))
-      ctx.drawLinearGradient(
-        CGGradient(colorsSpace: nil, colors: tones as CFArray, locations: [0, 1])!, start: CGPoint(x: 0, y: low + side / 2),
-        end: CGPoint(x: 0, y: low), options: [])
-      ctx.restoreGState()
+    ctx.setFillColor(CGColor(srgbRed: 0.141, green: 0.141, blue: 0.141, alpha: 1))
+    ctx.fill(box)
+    // As tall as it gets, unless there are three of them.
+    func line(_ tall: CGFloat) -> (CTLine, CGRect) {
+      let font = face(tall)
+      let l = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color.usingColorSpace(.sRGB) ?? .white, .kern: side * kern]))
+      return (l, CTLineGetBoundsWithOptions(l, .useGlyphPathBounds))
     }
-    // As tall as it gets, unless two wide digits need more room.
-    func line(_ points: CGFloat) -> (CTLine, NSFont, CGFloat) {
-      let font = NSFont.systemFont(ofSize: points, weight: .bold, width: .condensed)
-      let l = CTLineCreateWithAttributedString(
-        NSAttributedString(string: text, attributes: [.font: font.digits, .foregroundColor: color.usingColorSpace(.sRGB) ?? .white, .kern: -points * 0.015]))
-      return (l, font, CTLineGetTypographicBounds(l, nil, nil, nil))
-    }
-    var (l, font, wide) = line(side * 1.08)
-    if wide > side * 0.88 { (l, font, wide) = line(side * 1.08 * side * 0.88 / wide) }
-    ctx.textPosition = CGPoint(x: (side - wide) / 2, y: (side - font.capHeight) / 2)
+    var (l, ink) = line(side * digits)
+    if ink.width > side * 0.86 { (l, ink) = line(side * digits * side * 0.86 / ink.width) }
+    ctx.textPosition = CGPoint(x: side / 2 - ink.midX, y: side / 2 - ink.midY)
     CTLineDraw(l, ctx)
     let image = ctx.makeImage()!
     cards[key] = image
     return image
-  }
-}
-
-private extension NSFont {
-  // Every digit equally wide, so nothing jumps.
-  var digits: NSFont {
-    let d = fontDescriptor.addingAttributes([.featureSettings: [[NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]]])
-    return NSFont(descriptor: d, size: pointSize) ?? self
   }
 }
 
@@ -156,8 +148,8 @@ final class FlipView: NSView {
       }
       c.falling.opacity = 0
       c.landing.opacity = 0
-      c.line.backgroundColor = CGColor(gray: 0, alpha: side > 40 ? 0.8 : 0.6)
-      let thin = max(1 / scale, (side * 0.014 * scale).rounded() / scale)
+      c.line.backgroundColor = CGColor(srgbRed: FlipArt.panel, green: FlipArt.panel, blue: FlipArt.panel, alpha: 1)
+      let thin = max(1 / scale, (side * FlipArt.split * scale).rounded() / scale)
       c.line.frame = CGRect(x: x, y: half - thin / 2, width: side, height: thin)
       let card = FlipArt.card(t, size, scale, color)
       c.top.contents = card
@@ -236,10 +228,11 @@ struct FlipPanel<Clock: View>: View {
   var body: some View {
     VStack(spacing: 12) {
       clock
-      Text(verbatim: line).font(.system(size: 14, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+      Text(verbatim: line).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
     }
-    .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 13).frame(maxWidth: .infinity)
-    .background(Color(white: 0.035), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    .padding(.horizontal, 22).padding(.top, 24).padding(.bottom, 20).frame(maxWidth: .infinity)
+    .background(Color(.sRGB, white: FlipArt.panel), in: RoundedRectangle(cornerRadius: 36, style: .continuous))
+    .overlay { RoundedRectangle(cornerRadius: 36, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 0.5) }
   }
 }
 

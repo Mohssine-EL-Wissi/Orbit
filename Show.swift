@@ -10,6 +10,8 @@ struct Show {
     // The night sky, with or without him.
     var sky = true
     var who = Who.corin
+    // The others who are out.
+    var mates = [Who]()
     var company = false
     var size: CGFloat = 1
     var energy = 1.0
@@ -24,6 +26,14 @@ struct Show {
   }
   var he = PipBrain()
   var she = NyxBrain()
+  // The others, and what they do together. See Together.swift.
+  var mates = [PipBrain]()
+  var ring: Gathering?
+  var meet: Meet?
+  var played: Meet.Kind?
+  // Seconds since the last game, and since each two of them met.
+  var alone = 0.0
+  var met = [String: Double]()
   // Grub is taking him away or bringing him back.
   var trip: PipTrip?
   // Sent away.
@@ -56,15 +66,15 @@ struct Show {
   func alone(_ i: Input) -> Bool { away && !i.on && trip == nil }
 
   mutating func step(_ dt: Double, _ i: Input) -> Moment {
-    if he.who != i.who { he.who = i.who }
+    let before = he.camp?.fire == true ? he.fire(calm: true)?.x : nil
     if he.width != 14 * i.size { he.width = 14 * i.size }
     he.energy = i.energy * (i.saving ? 0.45 : 1)
     if he.demo != i.demo { he.demo = i.demo }
+    cast(i)
     he.errand = i.errand && i.on && !away && trip == nil
     if !i.company { she.vanish() }
     var m = Moment()
-    let before = he.camp?.fire == true ? he.fire(calm: true)?.x : nil
-    if trip == nil && away == i.on { begin(i) }
+    if trip == nil && away == i.on, clear(i) { begin(i) }
     if trip != nil {
       carry(dt, i, &m)
     } else if !away {
@@ -101,9 +111,24 @@ struct Show {
     if let o = g.out { g.out = o + dt }
     ghost = g.out.map { $0 < Self.fade } ?? true ? g : nil
   }
+  // The gate hides the other side of the island while Grub is out, so whoever is there goes first.
+  private mutating func clear(_ i: Input) -> Bool {
+    guard !i.on, !i.world.calm, i.world.items == nil, let x = he.x, he.alpha > 0 else { return true }
+    let solid = i.world.solid, left = x < solid.lowerBound
+    var ready = true
+    for k in mates.indices where mates[k].alpha > 0 {
+      guard let y = mates[k].x, (y < solid.lowerBound) != left || solid.contains(y) else { continue }
+      ready = false
+      if mates[k].act != .fadeOut { mates[k].slip() }
+    }
+    return ready
+  }
   private mutating func live(_ dt: Double, _ i: Input, _ m: inout Moment) {
-    var w = i.world
-    if i.company, she.resting, she.alpha == 1 { w.pal = she.x }
+    gather(i)
+    notice(i)
+    var w = world(he, i)
+    let pal = i.company && she.resting && she.alpha == 1 && meet == nil ? she.x : nil
+    w.pal = pal
     he.pal = i.company && ![.gone, .fadeOut, .held].contains(she.act)
     he.lost = she.act == .held ? i.carried : nil
     // He is in the air: she stays below him.
@@ -111,27 +136,43 @@ struct Show {
     let below = up ? he.places(w).map { min($0.upperBound, max($0.lowerBound, i.carried ?? 0)) }.min { abs($0 - (i.carried ?? 0)) < abs($1 - (i.carried ?? 0)) } : he.x
     she.looksUp = up
     he.step(dt, w)
+    for k in mates.indices {
+      var w = world(mates[k], i)
+      // Nobody else took the guitar a moment ago.
+      if he.act == .guitar || mates[..<k].contains(where: { $0.act == .guitar }) { mates[k].tune = true }
+      if !mates.contains(where: { $0.act == .romp }), he.act != .romp { w.pal = pal }
+      mates[k].step(dt, w)
+    }
+    mates.removeAll { $0.farewell && $0.alpha == 0 }
+    mingle(dt, i, &m)
     let fire = he.fire(calm: w.calm)
     var game: Romp.Frame?
-    if he.act == .romp, let r = he.romp, let x = he.x {
+    var player: Who?
+    for b in all where b.act == .romp {
+      guard let r = b.romp, let x = b.x, player == nil else {
+        self[b.who]?.quit()
+        continue
+      }
       if i.company, she.joins {
-        let f = r.frame(he.t), way: CGFloat = r.right ? 1 : -1
+        player = b.who
+        let f = r.frame(b.t), way: CGFloat = r.right ? 1 : -1
         game = f
         she.romp(x + way * CGFloat(f.out) * i.size, left: (r.right == (f.out > 0)) != f.away, f.hers)
         m[.nyx] = Shot(cell: .nyx(she.pose(calm: false), she.left), x: she.x!, up: f.up * Double(i.size))
         if let t = f.toy { m[.toy] = Shot(cell: .toy(t.0, !r.right), x: x + way * CGFloat(t.out) * i.size, up: t.up * Double(i.size)) }
         if let d = f.dust { m[.dust] = Shot(cell: .dust(min(2, d.n)), x: x + way * CGFloat(d.out) * i.size) }
       } else {
-        he.quit()
+        self[b.who]?.quit()
       }
     }
     if game == nil, she.act == .romp { she.part() }
     if i.company, game == nil {
       she.step(
-        dt, w, .init(x: below, left: he.left, alpha: up ? 1 : he.alpha, act: up ? .stare : he.act, roars: he.roars, shares: he.stage == .share, door: he.door, fire: fire?.x), size: i.size)
+        dt, mates.isEmpty ? w : hers(i), .init(x: below, left: he.left, alpha: up ? 1 : he.alpha, act: up ? .stare : he.act, roars: he.roars, shares: he.stage == .share, door: he.door, fire: fire?.x, party: !mates.isEmpty), size: i.size)
       if let x = she.x, she.alpha > 0 { m[.nyx] = Shot(cell: .nyx(she.pose(calm: w.calm), she.left), x: x, alpha: she.alpha) }
     }
-    if let x = he.x, he.alpha > 0 { m[.he] = Shot(cell: .he(i.who, he.pose(calm: w.calm), he.left != (game?.turned ?? false)), x: x, alpha: he.alpha) }
+    if let x = he.x, he.alpha > 0 { m[.he] = Shot(cell: .he(i.who, he.pose(calm: w.calm), he.left != (player == i.who && game?.turned == true)), x: x, alpha: he.alpha) }
+    crowd(i, &m, player, game)
     if let fire { m[.fire] = Shot(cell: .fire(fire.look, fire.n), x: fire.x) }
     if let p = he.pot(calm: w.calm) { m[.pot] = Shot(cell: .pot(p.look, p.left), x: p.x) }
     if let x = he.x, let n = he.note(calm: w.calm, saving: i.saving) {
@@ -140,8 +181,23 @@ struct Show {
     if he.alpha > 0 || he.act == .inside, let d = he.door {
       m[.door] = Self.door(d.left, d.open, d.left ? w.solid.lowerBound : w.solid.upperBound, i.size, w.calm ? 0 : Int(he.t / 0.16) % 2)
     }
-    m.front = he.act == .hop || she.act == .hop
+    m.front = m.front || he.act == .hop || she.act == .hop
     m.speaking = he.speaking
+  }
+  // The others, drawn the same way.
+  private func crowd(_ i: Input, _ m: inout Moment, _ player: Who?, _ game: Romp.Frame?) {
+    let w = i.world, calm = w.calm
+    for (b, slot) in zip(mates, Moment.others) {
+      guard let x = b.x else { continue }
+      if b.alpha > 0 { m[slot] = Shot(cell: .he(b.who, b.pose(calm: calm), b.left != (player == b.who && game?.turned == true)), x: x, alpha: b.alpha) }
+      if let n = b.note(calm: calm, saving: i.saving) {
+        m[.note] = Shot(cell: .note(n.n % 3), x: x + (b.left ? -1 : 1) * 9 * i.size, alpha: min(1, n.p * 5, (1 - n.p) * 2.5), up: Double(i.size) * 6 * n.p)
+      }
+      if b.alpha > 0 || b.act == .inside, let d = b.door {
+        m[.door] = Self.door(d.left, d.open, d.left ? w.solid.lowerBound : w.solid.upperBound, i.size, calm ? 0 : Int(b.t / 0.16) % 2)
+      }
+      if b.act == .hop { m.front = true }
+    }
   }
   private static func door(_ left: Bool, _ open: Double, _ edge: CGFloat, _ size: CGFloat, _ flame: Int) -> Shot {
     Shot(cell: .door(Int((open * Double(DoorArt.steps - 1)).rounded()), flame, left), x: edge + (left ? -1 : 1) * CGFloat(DoorArt.width) / 2 * size)
@@ -196,6 +252,10 @@ struct Show {
         t.nyx = Double(left ? edge - n : n - edge) / size
         if way == .chase { t.nyx = max(t.nyx!, 6) }
       }
+      if !mates.isEmpty {
+        let place = { (x: CGFloat) in Double(left ? edge - x : x - edge) / size }
+        t.others = mates.filter { $0.alpha > 0 && $0.x != nil }.map { .init(who: $0.who, out: place($0.x!)) }.filter { way != .chase || $0.out > 6 }.sorted { $0.out < $1.out }
+      }
       side = left
       trip = t
       if let c = he.camp {
@@ -206,6 +266,10 @@ struct Show {
         }
       }
       he.breakCamp()
+      for k in mates.indices { mates[k].breakCamp() }
+      if let g = meet { for w in [g.a, g.b] { self[w]?.quit() } }
+      ring = nil
+      meet = nil
       if he.act == .romp { he.quit() }
       if she.act == .romp { she.part() }
     } else {
@@ -224,6 +288,12 @@ struct Show {
         far: Double(spot.far) / size, mood: mood, edge: spot.left ? w.solid.lowerBound : w.solid.upperBound)
       // Only with room for both. Otherwise she comes when there is.
       if i.company, spot.most >= spot.far + (CGFloat(PipTrip.beside) + NyxBrain.wide / 2 - 7) * i.size { trip?.nyx = 6 }
+      // The others next to them, as far as there is room. Who finds none comes on his own.
+      var out = Double(spot.far) / size + (trip?.nyx == nil ? 0 : PipTrip.beside)
+      for w in i.mates {
+        out += 20
+        if out + 14 <= Double(spot.most) / size { trip?.others.append(.init(who: w, out: out)) }
+      }
       side = spot.left
     }
   }
@@ -233,6 +303,9 @@ struct Show {
     away = !present
     he.vanish()
     she.vanish()
+    for k in mates.indices { mates[k].vanish() }
+    ring = nil
+    meet = nil
   }
   private mutating func carry(_ dt: Double, _ i: Input, _ m: inout Moment) {
     guard var t = trip else { return }
@@ -249,6 +322,8 @@ struct Show {
       guard t.stays else { return }
       he.put(at(f.he.out), left: t.left, calm: w.calm)
       if i.company, let n = f.nyx { she.put(at(n.out), left: t.left) }
+      for (o, p) in zip(t.others, f.others) where i.mates.contains(o.who) { self[o.who]?.put(at(p.part.out), left: t.left, calm: w.calm) }
+      for k in mates.indices where !t.others.contains(where: { $0.who == mates[k].who }) { mates[k].arrive(near: he.x) }
       return live(0, i, &m)
     }
     // Icons came up: whoever is in their way fades, and it is done.
@@ -263,6 +338,9 @@ struct Show {
     }
     if f.he.alpha > 0 { m[.he] = shot(.he(i.who, t.way == .fade ? he.pose(calm: true) : f.pose, f.he.left), f.he) }
     if i.company, let n = f.nyx, n.alpha > 0 { m[.nyx] = shot(.nyx(f.hers, n.left), n) }
+    for ((o, p), slot) in zip(zip(t.others, f.others), Moment.others) where p.part.alpha > 0 && i.mates.contains(o.who) {
+      m[slot] = shot(.he(o.who, p.pose, p.part.left), p.part)
+    }
     if f.door > 0 {
       m[.door] = Self.door(t.left, f.door, t.edge, size, f.flame)
       m[.door]!.alpha = hush

@@ -148,6 +148,115 @@ try! fm.moveItem(at: trash.appendingPathComponent("last.zip"), to: last)
 m.checkTray()
 precondition(m.lost.isEmpty)
 print("A renamed file is followed. A deleted one says so, isn't dragged, and works again once it is back")
+
+// MARK: Dropped on Orbit's window
+Model.kept = folder.appendingPathComponent("Kept")
+var kept: [String] { ((try? fm.contentsOfDirectory(atPath: Model.kept.path)) ?? []).sorted() }
+host.window = w
+w.registerForDraggedTypes(Panel.taken)
+drop.draggingDestinationWindow = w
+let red = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+let tiff = red.tiffRepresentation!, png = NSBitmapImageRep(data: tiff)!.representation(using: .png, properties: [:])!
+// Goes over the closed island for a while, where the pointer alone would open the music, then lets go.
+func over() -> NSDragOperation {
+  host.show(false); pass(0.6)
+  m.tab = "Home"
+  let op = w.draggingEntered(drop)
+  if op == .copy {
+    precondition(m.expanded && !m.island && m.tab == "Tray" && m.dropping)
+    let mouse = NSPoint(x: w.frame.midX, y: host.screen.frame.maxY - 2)
+    for _ in 0..<30 { host.hoverTick(mouse, dt: 25) }
+    precondition(!m.island && m.tab == "Tray" && w.draggingUpdated(drop) == .copy)
+  }
+  return op
+}
+func letGo() { precondition(w.prepareForDragOperation(drop) && w.performDragOperation(drop)); w.draggingEnded(drop); precondition(!m.dropping && m.expanded && !m.island && m.tab == "Tray") }
+m.tray = []
+// Like the picture in the corner after a screenshot: a file, a promise and the picture, and the file goes at once.
+let corner = folder.appendingPathComponent("NSIRD_test"), shot = corner.appendingPathComponent("Screenshot 1.png")
+func floating() {
+  try! fm.createDirectory(at: corner, withIntermediateDirectories: true)
+  try! png.write(to: shot)
+  let i = NSPasteboardItem()
+  i.setString(shot.absoluteString, forType: .fileURL)
+  i.setData(png, forType: .png)
+  pb.clearContents(); pb.writeObjects([i])
+}
+floating()
+precondition(over() == .copy)
+letGo()
+try! fm.removeItem(at: corner)
+m.checkTray(); pass(0.4)
+began = 0; pb.clearContents()
+drag(row(0), 0.1)
+precondition(began == 1 && offered == m.tray && fm.fileExists(atPath: m.tray[0].path))
+floating(); precondition(over() == .copy); letGo()
+precondition(kept == ["Screenshot 1 2.png", "Screenshot 1.png"] && m.tray.count == 2)
+// Gone before the drop, the picture itself is still there.
+floating(); precondition(over() == .copy); try! fm.removeItem(at: corner); letGo()
+precondition(m.tray.count == 3 && m.tray[2].lastPathComponent.hasPrefix("Picture ") && fm.fileExists(atPath: m.tray[2].path))
+print("A screenshot is still there after macOS has cleared it away, and can be dragged out")
+
+// Only the picture itself, as TIFF.
+pb.clearContents(); pb.setData(tiff, forType: .tiff)
+precondition(over() == .copy); letGo()
+precondition(m.tray.count == 4 && m.tray[3].pathExtension == "png" && NSImage(contentsOf: m.tray[3]) != nil)
+// A file with a place of its own stays where it is.
+let own = URL(fileURLWithPath: "/System/Library/CoreServices/SystemVersion.plist")
+let before = kept
+pb.clearContents(); pb.writeObjects([own as NSURL])
+precondition(over() == .copy); letGo()
+precondition(m.tray.last == own && kept == before)
+// Promised, as browsers and Mail do. The other app writes only after a real drag, so its part is played here.
+var answer = "file"
+extension NSFilePromiseReceiver {
+  @objc func played(_ to: URL, options: [AnyHashable: Any], queue: OperationQueue, reader: @escaping (URL, Error?) -> Void) {
+    let u = to.appendingPathComponent("From the web.png"), how = answer
+    queue.addOperation {
+      Thread.sleep(forTimeInterval: 0.3)
+      if how == "file" { try! png.write(to: u); reader(u, nil) }
+      if how == "error" { reader(u, CocoaError(.fileWriteUnknown)) }
+    }
+  }
+}
+method_exchangeImplementations(
+  class_getInstanceMethod(NSFilePromiseReceiver.self, #selector(NSFilePromiseReceiver.receivePromisedFiles(atDestination:options:operationQueue:reader:)))!,
+  class_getInstanceMethod(NSFilePromiseReceiver.self, #selector(NSFilePromiseReceiver.played(_:options:queue:reader:)))!)
+final class Promise: NSObject, NSFilePromiseProviderDelegate {
+  func filePromiseProvider(_ p: NSFilePromiseProvider, fileNameForType t: String) -> String { "From the web.png" }
+  func filePromiseProvider(_ p: NSFilePromiseProvider, writePromiseTo u: URL, completionHandler h: @escaping (Error?) -> Void) { h(nil) }
+}
+let promise = Promise()
+Model.patience = 1.5
+for how in ["file", "error", "silence"] {
+  answer = how
+  let n = m.tray.count
+  pb.clearContents(); pb.writeObjects([NSFilePromiseProvider(fileType: "public.png", delegate: promise)])
+  precondition(over() == .copy); letGo(); pass(2)
+  precondition(m.tray.count == (how == "file" ? n + 1 : n) && (how != "file" || m.tray.last!.lastPathComponent == "From the web.png"), "\(how) \(kept)")
+}
+pass(0.3)
+precondition(!(try! fm.contentsOfDirectory(atPath: Model.kept.path)).contains { $0.hasPrefix(".in-") })
+print("Promised files, plain pictures and files in place are all kept")
+
+// No plus sign for what can't be kept, and Orbit's own files don't come back in.
+pb.clearContents(); pb.setString("words", forType: .string)
+precondition(over() == [] && !m.expanded && !m.dropping)
+Model.most = 10; floating()
+precondition(over() == [] && !m.expanded); Model.most = 1_000_000_000
+drop.draggingSourceOperationMask = []
+precondition(over() == []); drop.draggingSourceOperationMask = .copy
+// Carried away again, it closes by itself.
+precondition(over() == .copy); w.draggingExited(drop)
+for _ in 0..<200 where m.expanded { host.hoverTick(NSPoint(x: 5, y: 5), dt: 25); pass(0.02) }
+precondition(!m.dropping && !m.expanded)
+// The copies are back after a restart. Removed ones leave the folder, files in place don't move.
+let copies = kept
+m.tray = [own]; m.openTray()
+precondition(m.tray.count == copies.count + 1)
+m.untray(m.tray)
+precondition(m.tray.isEmpty && kept.isEmpty && fm.fileExists(atPath: own.path))
+print("The plus sign shows only for what can be kept, and removing a copy clears it")
 w.orderOut(nil)
 defaults.removePersistentDomain(forName: "local.OrbitTrayTest")
 try? fm.removeItem(at: folder)

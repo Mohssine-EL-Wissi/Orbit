@@ -41,21 +41,24 @@ extension Host {
   var restWidth: CGFloat {
     m.islandTimer ? 164 : m.flag("Hide idle") ? 0 : m.flag("Battery") ? 100 : 56
   }
+  // For the red dot of a class: as much on both sides, so the notch stays in the middle.
+  static let dotWidth: CGFloat = 36
+  private var dotRoom: CGFloat { m.recording == nil ? 0 : Self.dotWidth }
   // Reduce Motion fades the island at full size instead of growing it.
   private var grown: CGFloat { calm ? (m.presence > 0 ? 1 : 0) : m.presence }
   // At rest there are no shoulders, so the shape is exactly the notch.
   var compactInset: CGFloat {
-    IslandOutline.compactShoulder * (m.islandTimer || !m.flag("Hide idle") ? 1 : grown)
+    IslandOutline.compactShoulder * (m.islandTimer || m.recording != nil || !m.flag("Hide idle") ? 1 : grown)
   }
   var compactWidth: CGFloat {
     let music = m.islandTimer ? 0 : (Self.musicWidth - restWidth) * grown
-    return notchWidth + restWidth + music + 2 * compactInset
+    return notchWidth + restWidth + music + dotRoom + 2 * compactInset
   }
   // The window keeps its full size until the island has finished closing.
   var compactWindow: CGFloat {
     let music = m.presence > 0 || musicGoal > 0
     let side = m.islandTimer ? 164 : music ? max(Self.musicWidth, restWidth) : restWidth
-    return notchWidth + 2 * IslandOutline.compactShoulder + side
+    return notchWidth + 2 * IslandOutline.compactShoulder + side + dotRoom
   }
   // Called from the window's timer. Depends on playback only, never on windows or Spaces.
   func followMusic(_ now: TimeInterval = ProcessInfo.processInfo.systemUptime) {

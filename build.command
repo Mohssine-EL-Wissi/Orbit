@@ -12,11 +12,13 @@ if [[ -f "$stamp" && "$(cat "$stamp")" == "$fingerprint" ]] && codesign --verify
   exit 0
 fi
 temp=$(mktemp -d)
-swiftc -O -swift-version 5 -target arm64-apple-macosx15.0 *.swift -o "$temp/Orbit" &
+swiftc -O -wmo -num-threads 8 -swift-version 5 -target arm64-apple-macosx15.0 *.swift -o "$temp/Orbit" &
 main=$!
 # The small program Claude Code runs. It links no app frameworks, so it starts in milliseconds.
 swiftc -O -swift-version 5 -target arm64-apple-macosx15.0 Helper/orbit-hook.swift -o "$temp/orbit-hook"
 wait $main
+# Names only a debugger needs are more than half of the file.
+strip -x "$temp/Orbit" "$temp/orbit-hook"
 mkdir -p "$app/Contents/"{MacOS,Resources,Helpers}
 cp Info.plist "$app/Contents/"
 cp Orbit.icns "$app/Contents/Resources/"

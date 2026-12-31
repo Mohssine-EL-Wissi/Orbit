@@ -113,7 +113,7 @@ extension Host {
             if let data, self.m.flag("Music enabled"), self.m.str("Player") == "Spotify",
               self.m.track == a[0]
             {
-              self.m.art = NSImage(data: data)
+              self.m.art = cover(data)
               self.artURL = url
             } else {
               self.m.art = nil
@@ -130,7 +130,7 @@ extension Host {
         DispatchQueue.main.async {
           var error: NSDictionary?
           if let d = NSAppleScript(source: src)?.executeAndReturnError(&error).data {
-            self.m.art = NSImage(data: d)
+            self.m.art = cover(d)
           }
         }
       }

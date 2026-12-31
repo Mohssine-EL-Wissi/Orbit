@@ -19,7 +19,7 @@ enum AITool: String, CaseIterable {
   }
   var limits: String {
     switch self {
-    case .claude: "Only Claude Code sessions on this Mac reach Orbit. Cloud chats and Cowork don't."
+    case .claude: "Only Claude Code sessions on this Mac reach Orbit. Cloud chats and Cowork don't. Some cards come from the Claude app itself, such as the one to control your computer. Those can only be answered in Claude."
     case .codex: "Only Codex sessions on this Mac reach Orbit. Cloud tasks don't. Codex asks Orbit first, and asks you itself if there is no answer within two minutes."
     }
   }

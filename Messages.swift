@@ -3,7 +3,7 @@ import SwiftUI
 
 // Everything Orbit has to say goes through here once, and the character says it.
 struct Message: Identifiable, Equatable {
-  enum Kind { case note, claude, needs, task, event, timer }
+  enum Kind { case note, claude, needs, task, event, timer, reminder }
   let id = UUID()
   var kind: Kind
   var text: String
@@ -26,7 +26,7 @@ struct Message: Identifiable, Equatable {
   var parts = [Message]()
   // Worth keeping when nobody saw it.
   var kept: Bool { kind != .note }
-  var seconds: Double { kind == .needs ? 20 : kind == .note ? 5 : 8 }
+  var seconds: Double { [.needs, .reminder].contains(kind) ? 20 : kind == .note ? 5 : 8 }
 }
 
 // Kept in memory only, and gone when Orbit quits.
@@ -167,6 +167,11 @@ extension Model {
         // A task that was scheduled as an event is only told once.
         && !tasks.contains { $0.title == e.title && abs($0.date.timeIntervalSince(e.start)) < 60 }
     }
+    // Also those from days when Orbit was closed.
+    let mine = items.filter { $0.kind == Remind.kind && !$0.done }.compactMap { i -> (Item, Date)? in
+      guard let d = Remind.times(i, from: last.addingTimeInterval(0.001), to: now.addingTimeInterval(0.001)).last, d > last else { return nil }
+      return (i, d)
+    }.sorted { $0.1 < $1.1 }
     func late(_ d: Date) -> Bool { now.timeIntervalSince(d) > 300 }
     func time(_ d: Date) -> String { clockText(d, flag("12-hour")) }
     for t in tasks {
@@ -184,7 +189,15 @@ extension Model {
           short: late(e.start) ? "An event started at \(time(e.start))" : "An event is starting",
           page: "Calendar", day: e.start, at: now))
     }
-    if !tasks.isEmpty || !events.isEmpty || saved == nil || now.timeIntervalSince(saved!) >= 60 {
+    for (i, d) in mine {
+      let when = Calendar.current.isDate(d, inSameDayAs: now) ? time(d) : d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) + ", " + time(d)
+      messages.post(
+        Message(
+          kind: .reminder, text: (late(d) ? "Reminder from \(when): " : "Reminder: ") + oneLine(i.title), short: "You have a reminder",
+          page: "Calendar", day: d, at: now))
+    }
+    finishEnded(since: last, now)
+    if !tasks.isEmpty || !events.isEmpty || !mine.isEmpty || saved == nil || now.timeIntervalSince(saved!) >= 60 {
       defaults.set(now, forKey: Self.checkedKey)
     }
   }

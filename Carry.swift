@@ -2,7 +2,7 @@ import AppKit
 
 // Picking him or his panther up with the pointer. A small window takes the click, and it is only there
 // while the pointer is on one of their own pixels. Everywhere else clicks reach the menu bar and apps.
-enum Held: Equatable { case he, she }
+enum Held: Equatable { case he, she, mate(Who) }
 
 // How cross someone gets while held. Being carried around annoys far more slowly than being pressed.
 struct Temper {
@@ -144,6 +144,7 @@ final class CarryKeeper {
       return false
     }
     if ![.hop, .fadeIn, .fadeOut, .gone, .enter, .inside, .leave, .held].contains(he), on(m[.he]) { return .he }
+    for (b, slot) in zip(pip.mates, Moment.others) where ![.hop, .fadeIn, .fadeOut, .gone, .enter, .inside, .leave, .held].contains(b.act) && !b.farewell && on(m[slot]) { return .mate(b.who) }
     if ![.hop, .fadeIn, .fadeOut, .gone, .enter, .inside, .leave, .held].contains(she), on(m[.nyx]) { return .she }
     return nil
   }
@@ -152,7 +153,7 @@ final class CarryKeeper {
   func press(_ now: Double, _ p: CGPoint) {
     guard !busy, on, let who = hit(now, p) else { return }
     pip.reach(now)
-    if who == .he { pip.brain.seize() } else { pip.she.seize() }
+    if who == .she { pip.she.seize() } else { pip[who].seize() }
     press = Press(who: who, start: p, began: now, last: p, at: now)
     pip.look(at: now)
     // While he only stands there the pointer keeps its window. In the air the hand is drawn with him.
@@ -182,7 +183,7 @@ final class CarryKeeper {
   // Is he still in the hand? Home may have pushed him aside, or he was sent away.
   private func mine(_ who: Held) -> Bool {
     let up = held != nil
-    return who == .he ? pip.brain.act == (up ? .held : .gripped) : pip.she.act == (up ? .held : .gripped)
+    return who == .she ? pip.she.act == (up ? .held : .gripped) : pip[who].act == (up ? .held : .gripped)
   }
   func move(_ now: Double, _ p: CGPoint, down: Bool) {
     if flight != nil { return fly(now) }
@@ -195,7 +196,7 @@ final class CarryKeeper {
       h.speed = CGPoint(x: h.speed.x * 0.7 + v.x * 0.3, y: h.speed.y * 0.7 + v.y * 0.3)
       let before = h.temper.level
       h.temper.add(dt, moving: hypot(h.speed.x, h.speed.y) > 25)
-      if h.temper.level != before { h.who == .he ? (pip.brain.anger = h.temper.level) : (pip.she.anger = h.temper.level) }
+      if h.temper.level != before { h.who == .she ? (pip.she.anger = h.temper.level) : (pip[h.who].anger = h.temper.level) }
       // He swings behind the hand and settles.
       if host.calm { h.angle = 0 } else {
         let goal = max(-0.9, min(0.9, -Double(h.speed.x) * 0.0011))
@@ -209,7 +210,7 @@ final class CarryKeeper {
       h.off = CGPoint(x: place(h.who).x - p.x, y: place(h.who).y - p.y)
       h.lifted = now
       pad?.alphaValue = 0
-      if h.who == .he { pip.brain.lift() } else { pip.she.lift() }
+      if h.who == .she { pip.she.lift() } else { pip[h.who].lift() }
     }
     press = h
     if let up = h.lifted {
@@ -234,7 +235,7 @@ final class CarryKeeper {
   private func release(_ now: Double, _ p: CGPoint) {
     guard let h = press else { return }
     guard h.lifted != nil else {
-      if h.who == .he { pip.brain.release() } else { pip.she.release() }
+      if h.who == .she { pip.she.release() } else { pip[h.who].release() }
       return rest()
     }
     let f = pip.stage!.frame, at = inside(p)
@@ -249,11 +250,11 @@ final class CarryKeeper {
   }
   // Where he is held when he stands at his place in the strip.
   private func place(_ who: Held) -> CGPoint {
-    let (x, left) = who == .he ? (pip.brain.x ?? 0, pip.brain.left) : (pip.she.x ?? 0, pip.she.left)
+    let (x, left) = who == .she ? (pip.she.x ?? 0, pip.she.left) : (pip[who].x ?? 0, pip[who].left)
     return stand(who, x, left)
   }
   private func stand(_ who: Held, _ x: CGFloat, _ left: Bool) -> CGPoint {
-    let g = Self.grip(who, pip.input.who), side = (CGFloat(g.x) + 0.5 - CGFloat(g.width) / 2) * pip.size
+    let g = Self.grip(who, pip.name(who)), side = (CGFloat(g.x) + 0.5 - CGFloat(g.width) / 2) * pip.size
     return CGPoint(x: x + (left ? -side : side), y: pip.stage!.frame.maxY - pip.top + 1 + (CGFloat(g.ground) - 0.5 - CGFloat(g.y)) * pip.size)
   }
   // The pixel the hand holds: the wrap, the hood, the scarf, and the scruff of her neck.
@@ -268,7 +269,7 @@ final class CarryKeeper {
   // The nearest free place to where he was let go.
   private func goal(_ g: Flight) -> CGFloat? {
     if g.who == .she { return pip.spot(she: g.from.x) }
-    return pip.spot(he: g.from.x)
+    return pip.spot(g.who, g.from.x)
   }
   private func fly(_ now: Double) {
     guard let g = flight else { return }
@@ -301,8 +302,8 @@ final class CarryKeeper {
     window?.alphaValue = to == nil ? max(0, 1 - t / 0.3) : 1
   }
   private func land(_ g: Flight, _ to: CGFloat?, _ left: Bool) {
-    if g.who == .he {
-      pip.brain.land(to ?? g.from.x, left: left, room: to != nil, calm: host.calm)
+    if g.who != .she {
+      pip[g.who].land(to ?? g.from.x, left: left, room: to != nil, calm: host.calm)
     } else {
       pip.she.land(to, left: left)
     }
@@ -316,8 +317,8 @@ final class CarryKeeper {
         let x = flight?.from.x ?? press!.last.x
         let g = Flight(who: who, from: CGPoint(x: x, y: 0), began: 0, level: 0, angle: 0)
         let to = goal(g)
-        if who == .he { pip.brain.land(to ?? x, left: false, room: to != nil, calm: host.calm) } else { pip.she.land(to, left: false) }
-      } else if who == .he { pip.brain.release() } else { pip.she.release() }
+        if who != .she { pip[who].land(to ?? x, left: false, room: to != nil, calm: host.calm) } else { pip.she.land(to, left: false) }
+      } else if who != .she { pip[who].release() } else { pip.she.release() }
     }
     rest()
   }
@@ -350,8 +351,8 @@ final class CarryKeeper {
       window = w
       return w
     }()
-    let c = Self.cell(h, pip.input.who, level, t, calm: host.calm, moving: moving, left: left)
-    let g = Self.grip(h, pip.input.who)
+    let c = Self.cell(h, pip.name(h), level, t, calm: host.calm, moving: moving, left: left)
+    let g = Self.grip(h, pip.name(h))
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     let d = c.drawing

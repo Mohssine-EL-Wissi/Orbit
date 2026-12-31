@@ -48,6 +48,8 @@ struct DayEvent: Equatable, Identifiable {
   var hasRecurrenceRules = false
   var hasAttendees = false
   var canceled = false
+  // One of Orbit's own reminders.
+  var reminder: UUID?
   // Where to save changes: the event in macOS, or Google's version of it.
   var native: EKEvent?
   var google: GoogleEvent?

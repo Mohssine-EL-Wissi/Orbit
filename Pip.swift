@@ -149,6 +149,9 @@ final class PipKeeper {
   static let front = NSWindow.Level(rawValue: level.rawValue + 2)
   static let step = 0.04
   let bubble = BubbleKeeper()
+  // A question of an AI, while he asks it. See Ask.swift.
+  let card = AskKeeper()
+  var asking = false, asked = 0.0
   private(set) lazy var hands = CarryKeeper(self)
   let strip = StripKeeper()
   var window: Window? { strip.window }
@@ -172,6 +175,14 @@ final class PipKeeper {
   var she: NyxBrain {
     get { show?.she ?? NyxBrain() }
     set { edit { $0.she = newValue } }
+  }
+  // The others, as they are now.
+  var mates: [PipBrain] { show?.mates ?? [] }
+  func name(_ h: Held) -> Who { if case .mate(let w) = h { return w } else { return input.who } }
+  // Whoever is in the hand. Someone who left meanwhile is nobody.
+  subscript(_ h: Held) -> PipBrain {
+    get { if case .mate(let w) = h { return show?[w] ?? PipBrain() } else { return brain } }
+    set { if case .mate(let w) = h { edit { $0[w] = newValue } } else { brain = newValue } }
   }
   var trip: PipTrip? { show?.trip }
   var away: Bool? { show?.away }
@@ -209,12 +220,19 @@ final class PipKeeper {
     until = 0
     poke(0.001)
   }
-  func spot(he x: CGFloat) -> CGFloat? { Self.nearest(x, brain.places(input.world)) }
+  func spot(he x: CGFloat) -> CGFloat? { spot(.he, x) }
+  func spot(_ h: Held, _ x: CGFloat) -> CGFloat? {
+    guard let show else { return nil }
+    // Where he came from doesn't matter while he is in the air.
+    var b = self[h]
+    b.seat = nil
+    return Self.nearest(x, b.places(show.world(b, input)))
+  }
   func spot(she x: CGFloat) -> CGFloat? {
     guard let him = brain.x, brain.alpha > 0 else { return nil }
     let half = NyxBrain.wide * input.size / 2
     return Self.nearest(
-      x, input.world.gaps(2 * half).filter { $0.lowerBound <= him && him <= $0.upperBound }.map { $0.lowerBound + half...max($0.lowerBound + half, $0.upperBound - half) })
+      x, (show?.hers(input) ?? input.world).gaps(2 * half).filter { $0.lowerBound <= him && him <= $0.upperBound }.map { $0.lowerBound + half...max($0.lowerBound + half, $0.upperBound - half) })
   }
   private static func nearest(_ x: CGFloat, _ all: [PipWorld.Span]) -> CGFloat? {
     all.map { min($0.upperBound, max($0.lowerBound, x)) }.min { abs($0 - x) < abs($1 - x) }
@@ -339,7 +357,7 @@ final class PipKeeper {
     let dt = max(0, min(0.5, now - last))
     last = now
     let messages = host.m.messages
-    if !locked, !asleep, messages.current == nil { messages.next(urgent: hidden) }
+    if !locked, !asleep, !asking, messages.current == nil { messages.next(urgent: hidden) }
     follow(now, pointer)
     if hands.busy, !input.on || absent || dark || hidden { hands.cancel() }
     if close || hands.over { hands.touch(now, pointer) }
@@ -352,6 +370,7 @@ final class PipKeeper {
   // Seconds until there is something to decide or to look up. nil when only an event can change anything.
   private func rest(_ now: Double) -> Double? {
     if locked || asleep { return nil }
+    if asking { return card.visible ? 0.2 : 0.05 }
     if host.m.messages.current != nil { return bubble.window?.isVisible == true ? 0.2 : 0.1 }
     if hidden { return nil }
     if let show, show.still(input) { return input.sky ? Night.wait(host.m) + 0.5 : nil }
@@ -363,6 +382,7 @@ final class PipKeeper {
   // Messages wait while the screen is locked. Without a character they appear under the island.
   private func speak(_ dt: Double, _ pointer: NSPoint) {
     let messages = host.m.messages
+    if question(dt) { return bubble.hide() }
     guard !locked, !asleep else { return bubble.hide() }
     guard let now = messages.current else {
       waited = 0
@@ -402,7 +422,11 @@ final class PipKeeper {
       let demo = now < previewing
       if input.demo != demo { input.demo = demo }
       input.world.night = demo ? .evening : Night.now(m)
-      input.who = Who(m)
+      let cast = Who.cast(m)
+      // Somebody else is out now. Whoever is in the hand lands first.
+      if hands.busy, cast.count + input.mates.count > 1, cast != [input.who] + input.mates { hands.cancel() }
+      input.who = cast[0]
+      input.mates = Array(cast.dropFirst())
       input.company = m.flag("Nyx")
       input.size = Self.scale(m.str("Pip size"))
       input.saving = saving
@@ -428,7 +452,7 @@ final class PipKeeper {
     }
     let old = input
     look(now, pointer, screen)
-    input.errand = m.messages.current != nil
+    input.errand = m.messages.current != nil || asking
     guard film.isEmpty || now >= until || input != old || begun != input else { return }
     roll(now, screen)
   }
@@ -465,7 +489,7 @@ final class PipKeeper {
     }
     begun = input
     pieces += 1
-    let ahead = close ? 1.5 : show!.alone(input) ? 90 : show!.he.act == .bag ? 90 : saving ? 20 : 10.0
+    let ahead = close ? 1.5 : show!.alone(input) || show!.all.allSatisfy({ $0.act == .bag }) ? 30 : saving ? 20 : 10.0
     let end = Int((now - base + ahead) / Self.step) + 1
     var s = film.last!.show
     while film.count <= end, !s.still(input) {
@@ -497,7 +521,7 @@ final class PipKeeper {
     w.closed = !open && host.growing == nil
     w.request = open && m.claude.current != nil
     w.music = m.liveMusic
-    w.peeks = peeks && !typing && m.messages.current == nil && !open
+    w.peeks = peeks && !typing && m.messages.current == nil && !asking && !open
     // A Space slides past, so nothing is where it seems. What was known still counts.
     if bar != .moving {
       w.pointer = near && pointer.y >= f.maxY - 3
@@ -562,9 +586,7 @@ struct PipSettings: View {
       .font(UI.note).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
     CinemaSettings()
     CornerSettings()
-    choice("Character", Who.allCases.map(\.rawValue), label: "Who")
-    let who = Who(m)
-    NameField(title: "Name", key: who.key, usual: who.rawValue).id(who)
+    CastSettings()
     Toggle("With the panther", isOn: setting("Nyx"))
     if m.flag("Nyx") { NameField(title: "Panther's name", key: Who.panther, usual: "Nyx") }
     choice("Pip size", ["Small", "Big"], label: "Size")

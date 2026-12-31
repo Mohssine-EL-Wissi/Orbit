@@ -54,7 +54,7 @@ struct Romp: Equatable {
     return (max(begin, g.contains(.fetch) ? throwTo : g.map(Self.needs).max() ?? Self.near), g.contains(.hoop) ? Self.near : 0)
   }
 
-  enum Toy: Hashable { case stick(Int), string(Int) }
+  enum Toy: Hashable { case stick(Int), string(Int), ball(Int) }
   struct Frame {
     var he = PipPose()
     // He looks to his other side.
@@ -218,13 +218,26 @@ struct Romp: Equatable {
 
 // The stick and the string, drawn for Orbit from pixels.
 enum RompArt {
-  static let colors: [Character: UInt32] = ["b": 0x9A6A3C, "B": 0xC58F58, "r": 0xE4604A, "R": 0xF08A6A]
-  static func size(_ t: Romp.Toy) -> (width: Int, height: Int) { if case .stick = t { return (11, 9) } else { return (28, 13) } }
+  static let colors: [Character: UInt32] = ["b": 0x9A6A3C, "B": 0xC58F58, "r": 0xE4604A, "R": 0xF08A6A, "u": 0x3FA7A0, "U": 0x7FD6CC, "w": 0xFFF3C4]
+  static func size(_ t: Romp.Toy) -> (width: Int, height: Int) {
+    switch t {
+    case .stick: (11, 9)
+    case .string: (28, 13)
+    case .ball: (7, 7)
+    }
+  }
   static func dots(_ t: Romp.Toy) -> [Character?] {
     let (w, h) = size(t)
     var d = [Character?](repeating: nil, count: w * h)
     func set(_ x: Int, _ y: Int, _ c: Character) { if (0..<w).contains(x), (0..<h).contains(y) { d[y * w + x] = c } }
     switch t {
+    case .ball(let n):
+      // A small ball with a stripe that turns.
+      for (y, row) in [".uUu.", "uUUuu", "uuuuu", "uuuuu", ".uuu."].enumerated() { for (x, c) in row.enumerated() where c != "." { set(x + 1, y + 2, c) } }
+      for k in 0..<5 {
+        let (x, y) = [(k, 2), (k, k), (2, k), (4 - k, k)][n % 4]
+        if d[(y + 2) * w + x + 1] != nil { set(x + 1, y + 2, "w") }
+      }
     case .stick(let n):
       // Lying, and three ways to spin.
       switch n % 4 {

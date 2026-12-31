@@ -102,7 +102,7 @@ struct Utilities: View {
           }))
       if clock {
         TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: Date().timeIntervalSinceReferenceDate.rounded(.down)), by: 1)) { t in
-          FlipPanel(line: t.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year())) {
+          FlipPanel(line: t.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) {
             ViewThatFits(in: .horizontal) {
               ForEach([FlipSize.large, .medium], id: \.self) { FlipClock(time: t.date, twelve: m.flag("12-hour"), size: $0, color: chosenColor("Clock color")) }
             }
@@ -110,9 +110,8 @@ struct Utilities: View {
         }
       } else {
         FlipPanel(line: m.mode) {
-          ViewThatFits(in: .horizontal) {
-            ForEach([FlipSize.large, .medium], id: \.self) { FlipClock(seconds: m.seconds, size: $0, color: m.timerTint) }
-          }
+          // Smaller than the clock, so everything below it is in sight as well.
+          FlipClock(seconds: m.seconds, size: m.mode == "Stopwatch" ? .large : .medium, color: m.timerTint)
         }
         controls
       }
@@ -122,10 +121,10 @@ struct Utilities: View {
     VStack(spacing: 14) {
       if m.mode != "Stopwatch" {
         Bar(value: Double(m.seconds) / Double(max(1, m.num(m.mode) * 60)))
-        step(m.mode, 1...180).disabled(m.running)
+        LengthPicker(name: m.mode, quick: true).disabled(m.running).id(m.mode)
       }
       HStack {
-        Button(m.running ? "Pause" : "Start") { m.toggleTimer() }.buttonStyle(Press(.primary))
+        Button(m.running ? "Pause" : "Start") { NSApp.keyWindow?.makeFirstResponder(nil); m.toggleTimer() }.buttonStyle(Press(.primary))
         Button("Reset") {
           m.resetTimer()
           laps = []
@@ -197,6 +196,57 @@ struct Utilities: View {
         }
       }
     }
+  }
+}
+// Any length up to 99 hours: typed, step by step, or one of the usual ones. Kept in minutes.
+struct LengthPicker: View {
+  static let most = 99 * 60 + 59
+  let name: String
+  var quick = false
+  @EnvironmentObject var m: Model
+  @State private var hours = ""
+  @State private var minutes = ""
+  @FocusState private var at: Part?
+  private enum Part { case hours, minutes }
+  static func words(_ n: Int) -> String { n < 60 ? "\(n) min" : n % 60 == 0 ? "\(n / 60) h" : "\(n / 60) h \(n % 60)" }
+  // What was typed. 90 minutes are fine too, and nothing at all is one minute.
+  static func read(_ h: String, _ m: String) -> Int {
+    func n(_ s: String) -> Int { Int(s.filter(\.isNumber).prefix(5)) ?? 0 }
+    return min(most, max(1, n(h) * 60 + n(m)))
+  }
+  // Five at a time, and one at a time below that.
+  static func step(_ n: Int, _ up: Bool) -> Int { min(most, max(1, up ? n < 5 ? n + 1 : (n / 5 + 1) * 5 : n <= 5 ? n - 1 : (n - 1) / 5 * 5)) }
+  var body: some View {
+    VStack(spacing: 10) {
+      HStack(spacing: 6) {
+        if !quick { Text(name); Spacer() }
+        icon("minus", "Shorter") { set(Self.step(m.num(name), false)) }
+        field("Hours", $hours, .hours, "h")
+        field("Minutes", $minutes, .minutes, "min")
+        icon("plus", "Longer") { set(Self.step(m.num(name), true)) }
+      }
+      if quick {
+        HStack(spacing: 6) {
+          ForEach(name.hasSuffix("break") ? [5, 10, 15, 30, 60] : [15, 25, 45, 60, 90, 120, 180], id: \.self) { n in
+            Button(Self.words(n)) { set(n) }.buttonStyle(Press(m.num(name) == n ? .primary : .secondary)).font(UI.note).fixedSize()
+          }
+        }
+      }
+    }.onAppear(perform: show).onChange(of: m.num(name)) { show() }
+      .onChange(of: at) { old, new in if old != nil, new == nil { typed() } }
+  }
+  private func field(_ label: String, _ text: Binding<String>, _ part: Part, _ unit: String) -> some View {
+    HStack(spacing: 4) {
+      TextField(label, text: text, prompt: hint("0")).multilineTextAlignment(.trailing).monospacedDigit().frame(width: 52).focused($at, equals: part).onSubmit(typed)
+      Text(unit).font(UI.note).foregroundStyle(UI.dim)
+    }
+  }
+  private func show() { (hours, minutes) = ("\(m.num(name) / 60)", "\(m.num(name) % 60)") }
+  private func typed() { set(Self.read(hours, minutes)) }
+  private func set(_ n: Int) {
+    // Setting the same again would throw away a paused timer.
+    if n != m.num(name) { (setting(name) as Binding<Int>).wrappedValue = n }
+    show()
   }
 }
 // In the corner of the Timers page: shows or hides the small running clock at the top left of the screen.

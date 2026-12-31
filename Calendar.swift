@@ -57,15 +57,17 @@ extension Model {
     }
     let c = Calendar.current
     let start = c.startOfDay(for: tab == "Calendar" ? day : Date())
-    let today = read(from: start, to: c.date(byAdding: .day, value: 1, to: start)!)
-    let list = tab == "Calendar" ? today : today.filter { !flag("Hide ended") || $0.endDate > Date() }
+    let next = c.date(byAdding: .day, value: 1, to: start)!
+    let today = (read(from: start, to: next) + reminderEvents(from: start, to: next)).sorted(by: DayEvent.order)
+    let list = tab == "Calendar" ? today : today.filter { !flag("Hide ended") || $0.endDate > Date() || $0.reminder != nil }
     if events != list { events = list }
     upcoming = read(from: Date().addingTimeInterval(-86400), to: Date().addingTimeInterval(2 * 86400))
       .filter { !$0.isAllDay && !$0.canceled }.map { ($0.title ?? "Event", $0.startDate) }
     guard tab == "Calendar", calendarMode != "Day" else { return }
-    let days = monthView ? MonthGrid.days(of: day) : Self.week(of: day)
+    // The weeks beside this one as well, so they are there while it moves.
+    let days = monthView ? MonthGrid.days(of: day) : [-7, 0, 7].flatMap { Self.week(of: c.date(byAdding: .day, value: $0, to: day)!) }
     let end = c.date(byAdding: .day, value: 1, to: days.last!)!
-    let table = Self.byDay(read(from: days[0], to: end), days)
+    let table = Self.byDay((read(from: days[0], to: end) + reminderEvents(from: days[0], to: end)).sorted(by: DayEvent.order), days)
     if monthEvents != table { monthEvents = table }
   }
   private func read(from: Date, to: Date) -> [DayEvent] {
@@ -246,9 +248,23 @@ func columns(_ spans: [(start: Double, end: Double)]) -> [(column: Int, of: Int)
 struct CalendarView: View {
   @EnvironmentObject var m: Model
   @State private var draft: EventDraft?
+  @State private var reminder: Item?
+  @StateObject private var pager = WeekPager()
   var body: some View {
     if !m.calendars.isEmpty {
-      calendar.sheetless($draft).onAppear { m.nudge() }
+      calendar.background { SwipeArea(pager: pager, on: draft == nil && reminder == nil) }.sheetless($draft).disabled(reminder != nil)
+        .overlay {
+          if let r = reminder {
+            ZStack {
+              Color.black.opacity(0.7)
+              ReminderEditor(item: r) { reminder = nil }.id(r.id)
+            }
+          }
+        }.onAppear {
+          m.nudge()
+          pager.turn = { jump($0) }
+          pager.follows = m.calendarMode == "Week"
+        }.onChange(of: m.calendarMode) { pager.follows = m.calendarMode == "Week" }
     } else if m.calendarStatus == .fullAccess {
       GoogleSteps()
     } else {
@@ -280,8 +296,8 @@ struct CalendarView: View {
               m.refresh()
             })
         ).frame(width: 168)
-        icon("chevron.left", "Previous " + m.calendarMode.lowercased()) { move(-1) }
-        icon("chevron.right", "Next " + m.calendarMode.lowercased()) { move(1) }
+        icon("chevron.left", "Previous " + m.calendarMode.lowercased()) { pager.finish(-1) }
+        icon("chevron.right", "Next " + m.calendarMode.lowercased()) { pager.finish(1) }
         Text(
           m.day,
           format: m.calendarMode != "Day"
@@ -306,7 +322,7 @@ struct CalendarView: View {
           go(d)
         })
       } else if m.calendarMode == "Week" {
-        WeekView(edit: edit, new: new) { d in
+        WeekView(pager: pager, edit: edit, new: new) { d in
           m.calendarMode = "Day"
           go(d)
         }
@@ -330,6 +346,7 @@ struct CalendarView: View {
         Freshness(google: m.google).layoutPriority(1)
         icon("arrow.clockwise", "Refresh") { m.reload() }
         Spacer(minLength: 0)
+        Button("Add reminder") { reminder = Item(kind: Remind.kind, date: nextHour) }.fixedSize()
         Button("Open in Google Calendar") { openURL("https://calendar.google.com") }.buttonStyle(Press(.link)).font(UI.note).fixedSize()
       }.frame(height: 20)
       Flow(spacing: 5) {
@@ -359,13 +376,15 @@ struct CalendarView: View {
     m.day = d
     m.refresh()
   }
-  func move(_ by: Int) {
+  func jump(_ by: Int) {
     go(Calendar.current.date(byAdding: m.monthView ? .month : m.calendarMode == "Week" ? .weekOfYear : .day, value: by, to: m.day) ?? m.day)
   }
   func new(at d: Date) {
     draft = EventDraft(at: d, minutes: m.num("Minutes"), calendar: m.newEventCalendar)
   }
-  func edit(_ e: DayEvent) { draft = EventDraft(e) }
+  func edit(_ e: DayEvent) {
+    if let id = e.reminder { reminder = m.items.first { $0.id == id } } else { draft = EventDraft(e) }
+  }
 }
 extension View {
   // The editor covers the calendar inside Orbit's own window.
@@ -483,10 +502,14 @@ struct EventChip: View {
       open(event)
     } label: {
       HStack(alignment: .top, spacing: lines > 1 ? 3 : 5) {
-        RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 3)
+        if event.reminder != nil {
+          Image(systemName: event.canceled ? "checkmark.circle.fill" : "bell.fill").font(.system(size: detail ? 10 : 8)).foregroundStyle(color).frame(height: 12)
+        } else {
+          RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 3)
+        }
         VStack(alignment: .leading, spacing: 1) {
           Text(event.title ?? "Event").font(.system(size: detail ? 11 : lines > 1 ? 9.5 : 10, weight: .medium))
-            .lineLimit(lines)
+            .strikethrough(event.reminder != nil && event.canceled).lineLimit(lines)
           if detail && !event.isAllDay {
             Text(time).font(.system(size: 10)).monospacedDigit().foregroundStyle(UI.dim)
           }
@@ -504,6 +527,7 @@ struct EventChip: View {
 // Seven days side by side, each event in its calendar's colour.
 struct WeekView: View {
   @EnvironmentObject var m: Model
+  let pager: WeekPager
   let edit: (DayEvent) -> Void
   let new: (Date) -> Void
   let open: (Date) -> Void
@@ -520,13 +544,38 @@ struct WeekView: View {
   }
   var body: some View {
     let c = Calendar.current
-    let days = Model.week(of: m.day)
-    let lists = days.map { m.monthEvents[$0] ?? [] }
-    let whole = lists.map { $0.filter(\.isAllDay) }
-    let rows = min(2, whole.map(\.count).max() ?? 0)
+    // The week in the middle decides how many rows whole days get.
+    let rows = min(2, days(0).map { (m.monthEvents[$0] ?? []).filter(\.isAllDay).count }.max() ?? 0)
     VStack(spacing: 4) {
-      HStack(spacing: 2) {
+      HStack(spacing: 0) {
         Color.clear.frame(width: left, height: 1)
+        Pages(pager: pager) { page in heads(days(page), rows, c) }
+      }.frame(height: 18 + CGFloat(rows) * 18)
+      ScrollViewReader { scroll in
+        ScrollView {
+          HStack(spacing: 0) {
+            VStack(spacing: 0) {
+              ForEach(0..<24, id: \.self) { h in
+                Text(h == 0 ? "" : m.flag("12-hour") ? "\(h % 12 == 0 ? 12 : h % 12) \(h < 12 ? "AM" : "PM")" : "\(h):00")
+                  .font(.system(size: 9.5)).monospacedDigit().foregroundStyle(UI.dim)
+                  .frame(width: left - 6, height: 12, alignment: .trailing).offset(y: -6).frame(height: Self.hour, alignment: .top).id(h)
+              }
+            }.frame(width: left, alignment: .leading)
+            Pages(pager: pager) { page in
+              let days = days(page)
+              HStack(spacing: 2) { ForEach(0..<7, id: \.self) { n in column(days[n], (m.monthEvents[days[n]] ?? []).filter { !$0.isAllDay }) } }
+            }.frame(height: 24 * Self.hour)
+          }
+        }.onAppear { DispatchQueue.main.async { scroll.scrollTo(first, anchor: UnitPoint(x: 0, y: 0.035)) } }
+      }.background(UI.card, in: RoundedRectangle(cornerRadius: UI.radius)).clipShape(RoundedRectangle(cornerRadius: UI.radius))
+    }
+  }
+  private func days(_ page: Int) -> [Date] {
+    Model.week(of: Calendar.current.date(byAdding: .day, value: 7 * page, to: m.day) ?? m.day)
+  }
+  private func heads(_ days: [Date], _ rows: Int, _ c: Calendar) -> some View {
+    let whole = days.map { (m.monthEvents[$0] ?? []).filter(\.isAllDay) }
+    return HStack(spacing: 2) {
         ForEach(0..<7, id: \.self) { n in
           let today = c.isDateInToday(days[n])
           VStack(spacing: 2) {
@@ -552,21 +601,6 @@ struct WeekView: View {
           }
         }
       }
-      ScrollViewReader { scroll in
-        ScrollView {
-          HStack(spacing: 0) {
-            VStack(spacing: 0) {
-              ForEach(0..<24, id: \.self) { h in
-                Text(h == 0 ? "" : m.flag("12-hour") ? "\(h % 12 == 0 ? 12 : h % 12) \(h < 12 ? "AM" : "PM")" : "\(h):00")
-                  .font(.system(size: 9.5)).monospacedDigit().foregroundStyle(UI.dim)
-                  .frame(width: left - 6, height: 12, alignment: .trailing).offset(y: -6).frame(height: Self.hour, alignment: .top).id(h)
-              }
-            }.frame(width: left, alignment: .leading)
-            HStack(spacing: 2) { ForEach(0..<7, id: \.self) { n in column(days[n], lists[n].filter { !$0.isAllDay }) } }
-          }
-        }.onAppear { DispatchQueue.main.async { scroll.scrollTo(first, anchor: UnitPoint(x: 0, y: 0.035)) } }
-      }.background(UI.card, in: RoundedRectangle(cornerRadius: UI.radius)).clipShape(RoundedRectangle(cornerRadius: UI.radius))
-    }
   }
   private var first: Int { min(15, max(0, Calendar.current.component(.hour, from: m.now) - 2)) }
   private func column(_ day: Date, _ list: [DayEvent]) -> some View {
