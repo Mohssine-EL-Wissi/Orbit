@@ -166,6 +166,7 @@ class Model: ObservableObject {
       "Pip": true, "Character": "Corin", "Cast": "", "Nyx": true, "Peek": true, "Night sky": true, "Hide in video": true, "Corner taps": true, "OffCharacter": true, "Strip timer": true, "Window clock": true, "Clock page": true, "Pick up": true, "Save battery": "Automatic", "AI": "Claude", "Sidebar width": 148, "Keep finished": true, "Camp from": 1200, "Sleep from": 1380, "Wake at": 420, "Pip size": "Small", "Pip energy": "Normal",
       "Right edge": "Default", "Display": "Main", "Shortcut modifiers": "⌥⌘",
     ])
+    if str("Player") == "Safari" { defaults.set("Browser", forKey: "Player") }
     // Mint was the default for these. Other saved colors were chosen on purpose and stay.
     for key in ["Clock color", "Stopwatch color", "Focus color"]
     where defaults.string(forKey: key) == "Mint" { defaults.removeObject(forKey: key) }

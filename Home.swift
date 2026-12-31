@@ -229,7 +229,7 @@ struct Overview: View {
           VStack(alignment: .leading, spacing: 2) {
             Text(on ? m.track : "Nothing playing").font(UI.heading)
               .lineLimit(1)
-            Text(on ? m.artist : m.flag("Music enabled") ? "Start a song in \(m.str("Player"))" : "Music is off")
+            Text(on ? m.artist : m.flag("Music enabled") ? "Start a song in \(m.str("Player") == "Browser" ? "your browser" : m.str("Player"))" : "Music is off")
               .font(.system(size: 12)).foregroundStyle(UI.dim).lineLimit(1)
           }
           Spacer(minLength: 0)

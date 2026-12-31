@@ -17,15 +17,16 @@ extension Host {
 
   func readMusic(_ action: String = "") {
     let player = m.str("Player")
-    guard ["Music", "Spotify", "Safari"].contains(player), !reading || !action.isEmpty else {
+    guard ["Music", "Spotify", "Browser"].contains(player), !reading || !action.isEmpty else {
       return
     }
+    if player == "Browser" { return readBrowser(action) }
     guard
       NSWorkspace.shared.runningApplications.contains(where: {
         $0.localizedName == player
           || $0.bundleIdentifier
             == (player == "Music"
-              ? "com.apple.Music" : player == "Safari" ? "com.apple.Safari" : "com.spotify.client")
+              ? "com.apple.Music" : "com.spotify.client")
       })
     else {
       guard m.playing || m.track != "Open " + player || m.art != nil else { return }
@@ -57,19 +58,6 @@ extension Host {
         end try
         return (name of current track) & linefeed & (artist of current track) & linefeed & currentState & linefeed & coverURL & linefeed & (album of current track) & linefeed & (duration of current track as string) & linefeed & (player position as string) & linefeed & trackURI
         """
-    }
-    if player == "Safari" {
-      let js =
-        action == "playpause"
-        ? "if(v.paused){v.play()}else{v.pause()}"
-        : action == "next track"
-          ? "document.querySelector('.ytp-next-button,.next-button')?.click()"
-          : action.isEmpty
-            ? "" : "document.querySelector('.ytp-prev-button,.previous-button')?.click()"
-      script =
-        "tell application \"Safari\"\nreturn do JavaScript \"(()=>{let v=document.querySelector('video,audio');if(!v)return 'No media';"
-        + js
-        + ";return document.title+String.fromCharCode(10)+'Safari'+String.fromCharCode(10)+(v.paused?'paused':'playing')})()\" in current tab of front window"
     }
     script += "\nend tell"
     command("/usr/bin/osascript", ["-e", script]) { s in
@@ -196,13 +184,13 @@ struct Studio: View {
     default:
       VStack(spacing: UI.pad) {
         HStack {
-          choice("Player", ["Music", "Spotify", "Safari"]).fixedSize()
+          choice("Player", ["Music", "Spotify", "Browser"]).fixedSize()
           Spacer()
           Toggle("Connect", isOn: setting("Music enabled")).fixedSize()
         }
         Spacer(minLength: 0)
-        if m.str("Player") == "Safari" {
-          Text("Uses the current Safari tab. Requires JavaScript from Apple Events.").font(UI.note)
+        if m.str("Player") == "Browser" {
+          Text("Works in Brave, Chrome, Safari, Edge, Arc, Vivaldi and Opera, once you allow JavaScript from Apple Events there.").font(UI.note)
             .foregroundStyle(UI.dim)
         }
         if let image = m.art {
@@ -227,7 +215,7 @@ struct Studio: View {
           if let u = NSWorkspace.shared.urlForApplication(
             withBundleIdentifier: m.str("Player") == "Music"
               ? "com.apple.Music"
-              : m.str("Player") == "Spotify" ? "com.spotify.client" : "com.apple.Safari")
+              : m.str("Player") == "Spotify" ? "com.spotify.client" : (Browser.current ?? Browser.all[2]).id)
           {
             NSWorkspace.shared.open(u)
           } else {

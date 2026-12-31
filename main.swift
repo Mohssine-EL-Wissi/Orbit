@@ -474,8 +474,8 @@ class Host: NSObject, NSApplicationDelegate {
     clock.tick()
     if status != nil, status.isVisible != m.flag("Menu bar") { status.isVisible = m.flag("Menu bar") }
     let now = ProcessInfo.processInfo.systemUptime
-    // Spotify and Music say when something changes. Safari doesn't, and an open island shows more.
-    let often = m.expanded || m.str("Player") == "Safari" && m.flag("Live music")
+    // Spotify and Music say when something changes. A browser doesn't, and an open island shows more.
+    let often = m.expanded || Browser.watch(m)
     if now - sampled >= (often ? 3 : 60) {
       sampled = now
       sample()

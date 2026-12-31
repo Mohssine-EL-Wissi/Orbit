@@ -6,13 +6,13 @@ Orbit turns the notch of a MacBook into a small island for music, tasks, your ca
 
 ## What it does
 
-- **Music**: what is playing in Spotify or Apple Music, with controls and a way to add the song to a playlist.
+- **Music**: what is playing in Spotify, Apple Music or your browser, with controls and a way to add a song from Spotify or Apple Music to a playlist.
 - **Plan**: tasks, Google Calendar by day, week and month, reminders that can repeat and end on a day you choose, notes, and small trackers.
 - **Focus**: focus cycles, breaks, a countdown and a stopwatch on a flip clock. A running timer stays small at the top of the screen.
 - **Class notes**: records a class, writes it down and turns it into notes. You choose who listens and who writes. Or let Granola do it.
 - **Files and text**: a tray that keeps what you drag onto the island, screenshots too, pinned folders, snippets, and a clipboard history that is off until you turn it on.
 - **Your AI**: shows what Claude Code or Codex is doing on this Mac, and lets you answer its permission questions.
-- **Characters**: Corin and his panther Nyx, Rook and Pip, one of them or all together. They walk beside the island, bring messages, and camp under the stars at night. They hide during full-screen video.
+- **Characters**: Corin and his panther Nyx, Rook and Pip, one of them or all together. They walk beside the island, bring messages, and camp under the stars at night. They hide during full-screen video. **Press twice in the top left corner of the trackpad** to send them away, and twice again to bring them back.
 
 | Music | A permission question |
 | --- | --- |
@@ -60,7 +60,7 @@ macOS asks when a feature first needs one. Everything else works without it.
 
 | Permission | What for |
 | --- | --- |
-| Automation | Showing and controlling Spotify, Apple Music or a Safari tab |
+| Automation | Showing and controlling Spotify, Apple Music, or music and videos in a browser |
 | Microphone | Recording a class, only after you press Record class |
 | Calendars | Showing and adding events from the Google accounts on this Mac |
 | Reminders | Showing your Apple reminders, and saving Orbit's there if you turn that on |
@@ -68,7 +68,7 @@ macOS asks when a feature first needs one. Everything else works without it.
 | Accessibility | Lets the character stand between menu names. Optional, and never asked for by itself |
 | Keychain | Keeping your Google and Spotify sign-ins and your Gemini key |
 
-A double press in the trackpad's top left corner sends the character away or brings him back. macOS has no public way to notice that, so Orbit uses Apple's private MultitouchSupport framework for it. It keeps no positions, and a switch in Settings turns it off. A macOS update could stop it from working.
+A double press in the trackpad's top left corner sends all the characters away or brings them back. It is on by default. macOS has no public way to notice that, so Orbit uses Apple's private MultitouchSupport framework for it. It keeps no positions, and a switch in Settings turns it off. A macOS update could stop it from working.
 
 ## Your own accounts and keys
 
@@ -87,6 +87,7 @@ Tasks, notes and settings stay in Orbit's preferences on your Mac, checklists an
 
 ## Limits
 
+- Browser music works in Brave, Chrome, Safari, Edge, Arc, Vivaldi and Opera, once you turn on Allow JavaScript from Apple Events in the browser. Firefox lets no other app do this. [The long guide](docs/guide.md) says where the switch is and what it opens up.
 - Permission questions come only from Claude Code and Codex on this Mac, once you connect them. Requests from normal Claude chats, Cowork or cloud sessions don't reach Orbit.
 - A free Gemini key has a daily limit. Orbit keeps recording and catches up later.
 - Orbit can't see whether Granola is recording.

@@ -25,9 +25,9 @@ func see(_ l: [[String: Any]], _ screen: CGRect = CGRect(x: 0, y: 0, width: 1470
   Cinema.read(l, screen: screen, strip: 32, own: getpid(), always: always, known: known, app: { p in ids[p].map { .init(id: $0, active: p == active) } }, awake: { awake })
 }
 func filled(_ s: Cinema.Seen) -> Bool { if case .filled = s.look { true } else { false } }
-struct Browser { var name: String, pid: Int32, tabs, tools, tall, low: CGFloat }
-let brave = Browser(name: "Brave", pid: 10, tabs: 40, tools: 41, tall: 117, low: 109), chrome = Browser(name: "Chrome", pid: 11, tabs: 41, tools: 47, tall: 124, low: 115)
-extension Browser {
+struct FakeBrowser { var name: String, pid: Int32, tabs, tools, tall, low: CGFloat }
+let brave = FakeBrowser(name: "Brave", pid: 10, tabs: 40, tools: 41, tall: 117, low: 109), chrome = FakeBrowser(name: "Chrome", pid: 11, tabs: 41, tools: 47, tall: 124, low: 115)
+extension FakeBrowser {
   var normal: [Box] { [(0, 1, 200, 120, 900, 650)] }
   // `a`: the bars were sometimes see-through.
   func full(_ a: Double = 1) -> [Box] { [(0, a, 0, 33, 1470, tabs), (0, a, 0, 33 + tabs, 1470, tools), (0, 1, 0, 33, 1470, tall), (0, 1, 0, 33 + tabs + tools, 1470, 923 - tabs - tools)] }

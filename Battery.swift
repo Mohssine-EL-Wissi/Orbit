@@ -21,8 +21,8 @@ enum Saver {
   // How long until Orbit has to look at anything by itself. Timers wait for their next second, and
   // for their end only while nobody can see them. macOS doesn't say when something was copied.
   static func pause(_ m: Model, saving: Bool, dark: Bool, now: Date = Date()) -> (wait: Double, slack: Double) {
-    let safari = m.str("Player") == "Safari" && m.flag("Live music")
-    var wait: Double = m.expanded ? 1 : safari ? (saving ? 2 : 1) : m.flag("Record clipboard") ? (saving ? 2 : 1) : saving ? 20 : 10
+    let browser = Browser.watch(m)
+    var wait: Double = m.expanded ? 1 : browser ? (saving ? 2 : 1) : m.flag("Record clipboard") ? (saving ? 2 : 1) : saving ? 20 : 10
     if dark { wait = 30 }
     var slack = wait * 0.25
     // What is due comes with the minute.

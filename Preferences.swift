@@ -183,7 +183,7 @@ struct Preferences: View {
           step("Page size", 1...50)
         }
         section("Music & mirror") {
-          choice("Player", ["Music", "Spotify", "Safari"])
+          choice("Player", ["Music", "Spotify", "Browser"])
           flags(["Live music", "Hide idle", "Art", "Wave", "Mirror video"])
           step("Camera radius", 0...60)
           Button("Automation privacy") {
